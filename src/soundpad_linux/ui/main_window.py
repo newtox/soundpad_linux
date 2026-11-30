@@ -55,6 +55,7 @@ from ..player import Player, Prober
 from ..spl import is_windows_path, parse_spl, parse_spl_styles, resolve_missing, write_spl
 from ..theme import DANGER, apply_theme, colors_for
 from ..util import fmt_duration
+from .backup_ui import BackupActions
 from .category_dialog import CategoryDialog
 from .delegates import CategoryChipDelegate, CategoryListDelegate
 from .emoji import emoji_icon
@@ -108,6 +109,7 @@ class MainWindow(QMainWindow):
         self.update_path = None
         self.icon_targets = []
         self.updater = Updater(self)
+        self.backups = BackupActions(self)
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
@@ -184,6 +186,9 @@ class MainWindow(QMainWindow):
         self._action(tr("Import Soundpad list (.spl) …"), self.import_spl_dialog, "Ctrl+I", m, "import")
         self._action(tr("Export Soundpad list (.spl) …"), self.export_spl_dialog, "Ctrl+E", m, "export")
         self._action(tr("Find missing files …"), self.find_missing_dialog, None, m, "find")
+        m.addSeparator()
+        self._action(tr("Create backup …"), self.backups.create, None, m, "backup")
+        self._action(tr("Restore backup …"), self.backups.restore, None, m, "restore")
         m.addSeparator()
         self._action(tr("New category …"), self.new_category, "Ctrl+N", m, "tag")
         m.addSeparator()
@@ -998,6 +1003,33 @@ class MainWindow(QMainWindow):
         if box.clickedButton() == b_replace:
             return "replace"
         return None
+
+    def apply_backup(self, items, data, mode):
+        if mode == "replace":
+            self.player.stop_all()
+            self.sounds.clear()
+            self.model.reset()
+            self.categories.data.clear()
+        for name, style in data["categories"].items():
+            if mode == "replace" or name not in self.categories.data:
+                self.categories.data[name] = dict(style)
+        new = self._make_sounds(items)
+        self.model.append(new)
+        self._refresh_categories()
+        missing = sum(1 for s in new if not os.path.isfile(s["path"]))
+        text = tr("{n} sounds restored.", n=len(new))
+        if missing:
+            text += "\n\n" + tr("{n} sounds were not in the backup and are marked red.", n=missing)
+        if mode != "replace" or not data["settings"]:
+            self._save_now()
+            self._probe_unknown(new)
+            QMessageBox.information(self, tr("Restore backup"), text)
+            return
+        self.settings.update({k: v for k, v in data["settings"].items() if k in self.settings})
+        self._save_now()
+        QMessageBox.information(self, tr("Restore backup"), text + "\n\n" + tr(
+            "{app} restarts now to apply the restored settings.", app=APP_NAME))
+        self.restart_app()
 
     def import_spl(self, path):
         try:
