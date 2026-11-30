@@ -1,13 +1,12 @@
 import os
 import random
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -33,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import __version__, desktop_entry, pwgraph
+from .. import __version__, desktop_entry, pwgraph, updater
 from ..audio import AudioRouter
 from ..categories import Categories
 from ..config import load_config, save_config
@@ -58,6 +57,9 @@ from ..theme import DANGER, apply_theme, colors_for
 from ..util import fmt_duration
 from .category_dialog import CategoryDialog
 from .delegates import CategoryChipDelegate, CategoryListDelegate
+from .icons import icon, pixmap
+from .locate import install_path, reveal, show_location_label
+from .update import Updater
 from .widgets import (
     ALL,
     COLOR_ROLE,
@@ -102,6 +104,9 @@ class MainWindow(QMainWindow):
         self.save_timer.timeout.connect(self._save_now)
         self.cleaned_up = False
         self.quitting = False
+        self.update_path = None
+        self.icon_targets = []
+        self.updater = Updater(self)
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
@@ -125,13 +130,43 @@ class MainWindow(QMainWindow):
         self.player.notice.connect(lambda text: self.statusBar().showMessage("⚠  " + text, 6000))
         self.prober.probed.connect(self._on_probed)
 
+        self.apply_icons()
         self._init_audio()
         self._refresh_categories()
         self._probe_unknown()
         QTimer.singleShot(800, self._offer_app_menu)
+        if self.settings["update_check"]:
+            QTimer.singleShot(8000, lambda: self.updater.check_now(manual=False))
 
-    def _action(self, text, slot, shortcut=None, menu=None):
+    def _mark(self, target, name):
+        self.icon_targets.append((target, name))
+        return target
+
+    def apply_icons(self):
+        for target, name in self.icon_targets:
+            if isinstance(target, QLabel):
+                target.setPixmap(pixmap(name, size=16))
+            else:
+                target.setIcon(icon(name))
+        if self.tray is not None:
+            self.tray.setIcon(app_icon())
+
+    def _icon_label(self, name, text):
+        box = QWidget()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        glyph = self._mark(QLabel(), name)
+        label = QLabel(text)
+        row.addWidget(glyph)
+        row.addWidget(label, 1)
+        box.label = label
+        return box
+
+    def _action(self, text, slot, shortcut=None, menu=None, icon_name=None):
         a = QAction(text, self)
+        if icon_name:
+            self._mark(a, icon_name)
         a.triggered.connect(slot)
         if shortcut:
             a.setShortcut(QKeySequence(shortcut))
@@ -143,26 +178,27 @@ class MainWindow(QMainWindow):
         bar = self.menuBar()
 
         m = bar.addMenu(tr("&File"))
-        self._action(tr("Add sounds …"), self.add_files_dialog, "Ctrl+O", m)
-        self._action(tr("Add folder …"), self.add_folder_dialog, "Ctrl+Shift+O", m)
-        self._action(tr("Import Soundpad list (.spl) …"), self.import_spl_dialog, "Ctrl+I", m)
-        self._action(tr("Find missing files …"), self.find_missing_dialog, None, m)
+        self._action(tr("Add sounds …"), self.add_files_dialog, "Ctrl+O", m, "add_sounds")
+        self._action(tr("Add folder …"), self.add_folder_dialog, "Ctrl+Shift+O", m, "add_folder")
+        self._action(tr("Import Soundpad list (.spl) …"), self.import_spl_dialog, "Ctrl+I", m, "import")
+        self._action(tr("Find missing files …"), self.find_missing_dialog, None, m, "find")
         m.addSeparator()
-        self._action(tr("New category …"), self.new_category, "Ctrl+N", m)
+        self._action(tr("New category …"), self.new_category, "Ctrl+N", m, "tag")
         m.addSeparator()
         if os.environ.get("APPIMAGE"):
-            self._action(tr("Add to application menu"), self.add_to_app_menu, None, m)
-            self._action(tr("Remove from application menu"), self.remove_from_app_menu, None, m)
+            self._action(tr("Add to application menu"), self.add_to_app_menu, None, m, "menu_add")
+            self._action(tr("Remove from application menu"), self.remove_from_app_menu, None, m, "menu_remove")
             m.addSeparator()
-        self._action(tr("Quit"), self.quit_app, "Ctrl+Q", m)
+        self._action(tr("Quit"), self.quit_app, "Ctrl+Q", m, "quit")
 
         m = bar.addMenu(tr("&Playback"))
-        self._action(tr("Play selected"), self.play_selected, None, m)
-        self._action(tr("Play random sound"), self.play_random, "Ctrl+R", m)
-        self._action(tr("Stop all"), self.player.stop_all, None, m)
+        self._action(tr("Play selected"), self.play_selected, None, m, "play")
+        self._action(tr("Play random sound"), self.play_random, "Ctrl+R", m, "random")
+        self._action(tr("Stop all"), self.player.stop_all, None, m, "stop")
 
         m = bar.addMenu(tr("&View"))
         theme_menu = m.addMenu(tr("Theme"))
+        self._mark(theme_menu.menuAction(), "theme")
         group = QActionGroup(self)
         for key, label in (("dark", tr("Dark")), ("light", tr("Light")), ("system", tr("System"))):
             a = self._action(label, lambda _c=False, k=key: self.set_theme(k), None, theme_menu)
@@ -171,6 +207,7 @@ class MainWindow(QMainWindow):
             group.addAction(a)
 
         lang_menu = m.addMenu(tr("Language"))
+        self._mark(lang_menu.menuAction(), "language")
         group = QActionGroup(self)
         for code, label in available_languages().items():
             a = self._action(label, lambda _c=False, c=code: self.set_language(c), None, lang_menu)
@@ -184,24 +221,32 @@ class MainWindow(QMainWindow):
         self.tray_action.setChecked(bool(self.settings["tray"]))
 
         m = bar.addMenu(tr("&Help"))
-        self._action(tr("Project on GitHub"), lambda: QDesktopServices.openUrl(QUrl(REPO_URL)), None, m)
-        self._action(tr("About {app}", app=APP_NAME), self.show_about, None, m)
+        self._action(tr("Project on GitHub"), lambda: QDesktopServices.openUrl(QUrl(REPO_URL)), None, m, "github")
+        self._action(show_location_label(), self.show_location, None, m, "folder")
+        m.addSeparator()
+        self._action(tr("Check for updates …"), lambda: self.updater.check_now(manual=True), None, m, "update")
+        auto = self._action(tr("Check for updates at start"), lambda v: self._set("update_check", v), None, m)
+        auto.setCheckable(True)
+        auto.setChecked(bool(self.settings["update_check"]))
+        m.addSeparator()
+        self._action(tr("About {app}", app=APP_NAME), self.show_about, None, m, "info")
 
     def _build_toolbar(self):
         tb = QToolBar(tr("Toolbar"))
         tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        tb.toggleViewAction().setVisible(False)
         self.addToolBar(tb)
-        for text, slot in (
-            ("➕  " + tr("Add sounds"), self.add_files_dialog),
-            ("📁  " + tr("Add folder"), self.add_folder_dialog),
-            ("📥  " + tr("Import .spl"), self.import_spl_dialog),
-            ("🔍  " + tr("Find missing"), self.find_missing_dialog),
-            ("🏷️  " + tr("New category"), self.new_category),
+        for text, slot, name in (
+            (tr("Add sounds"), self.add_files_dialog, "add_sounds"),
+            (tr("Add folder"), self.add_folder_dialog, "add_folder"),
+            (tr("Import .spl"), self.import_spl_dialog, "import"),
+            (tr("Find missing"), self.find_missing_dialog, "find"),
+            (tr("New category"), self.new_category, "tag"),
         ):
-            tb.addAction(self._action(text, slot))
+            tb.addAction(self._action(text, slot, icon_name=name))
         tb.addSeparator()
-        tb.addAction(self._action("🎲  " + tr("Random"), self.play_random))
+        tb.addAction(self._action(tr("Random"), self.play_random, icon_name="random"))
 
     def _build_ui(self):
         central = QWidget()
@@ -242,7 +287,8 @@ class MainWindow(QMainWindow):
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("🔎  " + tr("Search …  (Ctrl+F)"))
+        self.search.setPlaceholderText(tr("Search …  (Ctrl+F)"))
+        self._mark(self.search.addAction(QIcon(), QLineEdit.LeadingPosition), "find")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.proxy.set_text)
         self.search.returnPressed.connect(self._play_first_visible)
@@ -301,7 +347,7 @@ class MainWindow(QMainWindow):
         g = QGridLayout(box)
         g.setHorizontalSpacing(12)
 
-        g.addWidget(QLabel("🔀  " + tr("Mode:")), 0, 0)
+        g.addWidget(self._icon_label("mode", tr("Mode:")), 0, 0)
         self.mode_combo = QComboBox()
         self.mode_combo.addItem(tr("Virtual microphone »{device}«", device=VIRTUAL_MIC_LABEL), ROUTING_VIRTUAL)
         self.mode_combo.addItem(tr("Inject into my microphone (experimental)"), ROUTING_INJECT)
@@ -313,13 +359,15 @@ class MainWindow(QMainWindow):
         self.mode_combo.activated.connect(self._on_mode_selected)
         g.addWidget(self.mode_combo, 0, 1)
 
-        self.mic_label = QLabel()
-        g.addWidget(self.mic_label, 1, 0)
+        self.mic_box = self._icon_label("mic", "")
+        self.mic_label = self.mic_box.label
+        g.addWidget(self.mic_box, 1, 0)
         self.mic_combo = QComboBox()
         self.mic_combo.setMinimumWidth(300)
         self.mic_combo.activated.connect(self._on_mic_selected)
         g.addWidget(self.mic_combo, 1, 1)
         self.refresh_button = QPushButton()
+        self._mark(self.refresh_button, "reload")
         self._reset_refresh_button()
         self.refresh_button.setToolTip(
             tr("Refresh the device list and reconnect the microphone (e.g. after starting EasyEffects)")
@@ -327,7 +375,8 @@ class MainWindow(QMainWindow):
         self.refresh_button.clicked.connect(self._reconnect_audio)
         g.addWidget(self.refresh_button, 1, 2)
 
-        self.monitor_check = QCheckBox("🎧  " + tr("Hear sounds myself on:"))
+        self.monitor_check = QCheckBox(tr("Hear sounds myself on:"))
+        self._mark(self.monitor_check, "headphones")
         self.monitor_check.setChecked(bool(self.settings["monitor_enabled"]))
         self.monitor_check.toggled.connect(self._on_monitor_toggled)
         g.addWidget(self.monitor_check, 2, 0)
@@ -341,10 +390,10 @@ class MainWindow(QMainWindow):
 
         self.vol_others = VolumeSlider(self.settings["vol_others"], lambda v: self._set("vol_others", v))
         self.vol_self = VolumeSlider(self.settings["vol_self"], lambda v: self._set("vol_self", v))
-        g.addWidget(QLabel("📢  " + tr("Volume for others:")), 3, 0)
+        g.addWidget(self._icon_label("megaphone", tr("Volume for others:")), 3, 0)
         g.addWidget(self.vol_others, 3, 1)
         g.addWidget(self.vol_others.label, 3, 2)
-        g.addWidget(QLabel("🔈  " + tr("Volume for me:")), 4, 0)
+        g.addWidget(self._icon_label("speaker", tr("Volume for me:")), 4, 0)
         g.addWidget(self.vol_self, 4, 1)
         g.addWidget(self.vol_self.label, 4, 2)
         g.setColumnStretch(1, 1)
@@ -357,11 +406,11 @@ class MainWindow(QMainWindow):
         self.tray = QSystemTrayIcon(app_icon(), self)
         self.tray.setToolTip(APP_NAME)
         menu = QMenu(self)
-        menu.addAction(tr("Show"), self._show_window)
-        menu.addAction(tr("Stop"), self.player.stop_all)
-        menu.addAction(tr("Play random sound"), self.play_random)
+        self._mark(menu.addAction(tr("Show"), self._show_window), "window")
+        self._mark(menu.addAction(tr("Stop"), self.player.stop_all), "stop")
+        self._mark(menu.addAction(tr("Play random sound"), self.play_random), "random")
         menu.addSeparator()
-        menu.addAction(tr("Quit"), self.quit_app)
+        self._mark(menu.addAction(tr("Quit"), self.quit_app), "quit")
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(
             lambda reason: self._toggle_window() if reason == QSystemTrayIcon.Trigger else None
@@ -375,6 +424,7 @@ class MainWindow(QMainWindow):
     def set_theme(self, name):
         self._set("theme", name)
         apply_theme(name)
+        self.apply_icons()
         self._update_audio_status()
         self.cat_list.viewport().update()
         self.table.viewport().update()
@@ -415,6 +465,11 @@ class MainWindow(QMainWindow):
         if answer == QMessageBox.Yes:
             self.add_to_app_menu()
 
+    def show_location(self):
+        path = install_path()
+        if not reveal(path):
+            QMessageBox.information(self, APP_NAME, str(path))
+
     def restart_app(self):
         self.quitting = True
         self.cleanup()
@@ -447,7 +502,10 @@ class MainWindow(QMainWindow):
         elif c == "stop":
             self.player.stop_all()
         elif c == "show":
-            self._show_window()
+            if updater.is_newer(str(cmd.get("version", "0"))):
+                self.quit_app()
+            else:
+                self._show_window()
 
     def _init_audio(self):
         missing = Player.missing_tools()
@@ -476,8 +534,7 @@ class MainWindow(QMainWindow):
             if not self.router.ready:
                 self.router.setup()
             self.router.set_mic(self.settings["mic"])
-        self.mic_label.setText("🎤  " + (tr("Microphone (inject into):") if self._injecting()
-                                        else tr("Microphone (mixed in):")))
+        self.mic_label.setText(tr("Microphone (inject into):") if self._injecting() else tr("Microphone (mixed in):"))
         self._update_audio_status()
 
     def _on_mode_selected(self, _index):
@@ -516,7 +573,7 @@ class MainWindow(QMainWindow):
         self.sink_combo.setEnabled(self.monitor_check.isChecked())
 
     def _reset_refresh_button(self):
-        self.refresh_button.setText("🔄  " + tr("Reconnect"))
+        self.refresh_button.setText(tr("Reconnect"))
         self.refresh_button.setStyleSheet("")
 
     def _flash_refresh_button(self, ok):
@@ -743,12 +800,12 @@ class MainWindow(QMainWindow):
         self.cat_list.blockSignals(True)
         self.cat_list.clear()
         selected_row = 0
-        for i, (label, value, count, color, icon) in enumerate(entries):
+        for i, (label, value, count, color, glyph) in enumerate(entries):
             item = QListWidgetItem(label)
             item.setData(VALUE_ROLE, value)
             item.setData(COUNT_ROLE, count)
             item.setData(COLOR_ROLE, color)
-            item.setData(ICON_ROLE, icon)
+            item.setData(ICON_ROLE, glyph)
             self.cat_list.addItem(item)
             if (value == ALL and current is None) or value == current:
                 selected_row = i
@@ -826,10 +883,10 @@ class MainWindow(QMainWindow):
         value = item.data(VALUE_ROLE) if item else None
         m = QMenu(self)
         if value and value != ALL:
-            m.addAction("✏️  " + tr("Edit category …"), lambda: self.edit_category(value))
-            m.addAction("🗑️  " + tr("Delete category"), lambda: self.delete_category(value))
+            m.addAction(icon("edit"), tr("Edit category …"), lambda: self.edit_category(value))
+            m.addAction(icon("delete"), tr("Delete category"), lambda: self.delete_category(value))
             m.addSeparator()
-        m.addAction("➕  " + tr("New category …"), self.new_category)
+        m.addAction(icon("add"), tr("New category …"), self.new_category)
         m.exec(self.cat_list.viewport().mapToGlobal(pos))
 
     def _make_sounds(self, items):
@@ -1019,19 +1076,19 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("Copied: {cmd}", cmd=cmd), 6000)
 
     def _open_folder(self, s):
-        folder = str(Path(s["path"]).parent)
-        if os.path.isdir(folder):
-            subprocess.Popen(["xdg-open", folder], start_new_session=True)
+        path = Path(s["path"])
+        if path.exists() or path.parent.is_dir():
+            reveal(path if path.exists() else path.parent)
 
     def _category_submenu(self, parent, sel):
-        sub = parent.addMenu("🏷️  " + tr("Move to category"))
+        sub = parent.addMenu(icon("tag"), tr("Move to category"))
         for name in self.categories.names(self.sounds):
             sub.addAction(f"{self.categories.icon(name)}  {name}",
                           lambda n=name: self._assign_category(sel, n))
         if self.categories.names(self.sounds):
             sub.addSeparator()
-        sub.addAction("📄  " + tr("No category"), lambda: self._assign_category(sel, ""))
-        sub.addAction("➕  " + tr("New category …"), lambda: self.new_category(assign_to=sel))
+        sub.addAction(icon("file"), tr("No category"), lambda: self._assign_category(sel, ""))
+        sub.addAction(icon("add"), tr("New category …"), lambda: self.new_category(assign_to=sel))
 
     def _sound_context_menu(self, pos):
         sel = self._selected_sounds()
@@ -1040,18 +1097,18 @@ class MainWindow(QMainWindow):
         s = sel[0]
         single = len(sel) == 1
         m = QMenu(self)
-        m.addAction("▶  " + tr("Play"), lambda: self.play(s))
-        m.addAction("🎧  " + tr("Play only for me"), lambda: self.play(s, only_self=True))
+        m.addAction(icon("play"), tr("Play"), lambda: self.play(s))
+        m.addAction(icon("headphones"), tr("Play only for me"), lambda: self.play(s, only_self=True))
         m.addSeparator()
         if single:
-            m.addAction("✏️  " + tr("Rename  (F2)"), lambda: self._rename(s))
+            m.addAction(icon("edit"), tr("Rename  (F2)"), lambda: self._rename(s))
         self._category_submenu(m, sel)
         if single:
-            m.addAction("🔗  " + tr("Relink file …"), lambda: self._relink(s))
-            m.addAction("⌨️  " + tr("Copy hotkey command"), lambda: self._copy_command(s))
-            m.addAction("📂  " + tr("Open folder"), lambda: self._open_folder(s))
+            m.addAction(icon("link"), tr("Relink file …"), lambda: self._relink(s))
+            m.addAction(icon("keyboard"), tr("Copy hotkey command"), lambda: self._copy_command(s))
+            m.addAction(icon("folder"), tr("Open folder"), lambda: self._open_folder(s))
         m.addSeparator()
-        m.addAction("🗑️  " + tr("Remove  (Del)"), self.remove_selected)
+        m.addAction(icon("delete"), tr("Remove  (Del)"), self.remove_selected)
         m.exec(self.table.viewport().mapToGlobal(pos))
 
     def dragEnterEvent(self, event):
@@ -1068,6 +1125,7 @@ class MainWindow(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        self.updater.show_pending()
 
     def _toggle_window(self):
         if self.isVisible() and not self.isMinimized():

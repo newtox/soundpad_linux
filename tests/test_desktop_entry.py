@@ -32,3 +32,18 @@ def test_install_and_remove(data_home, tmp_path):
     desktop_entry.remove()
     assert not entry.exists()
     assert not desktop_entry.is_installed("/opt/app.AppImage")
+
+
+def test_retarget_moves_the_menu_entry(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop_entry, "_refresh", lambda: None)
+    icon = tmp_path / "icon.png"
+    icon.write_bytes(b"png")
+    desktop_entry.install("/opt/Soundpad_Linux-0.3.0.AppImage", icon)
+    desktop_entry.retarget("/opt/Soundpad_Linux-0.3.0.AppImage", "/opt/Soundpad_Linux-0.4.0.AppImage")
+    assert desktop_entry.is_installed("/opt/Soundpad_Linux-0.4.0.AppImage")
+    assert not desktop_entry.is_installed("/opt/Soundpad_Linux-0.3.0.AppImage")
+
+
+def test_retarget_leaves_missing_entry_alone(data_home):
+    desktop_entry.retarget("/opt/a.AppImage", "/opt/b.AppImage")
+    assert not desktop_entry.entry_path().exists()

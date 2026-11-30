@@ -65,6 +65,12 @@ def install(exec_path, icon_source):
     return entry_path()
 
 
+def retarget(old, new):
+    if is_installed(old):
+        entry_path().write_text(render(new), "utf-8")
+        _refresh()
+
+
 def remove():
     for path in (entry_path(), icon_path()):
         path.unlink(missing_ok=True)

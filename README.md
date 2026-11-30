@@ -21,6 +21,7 @@ A soundboard for Linux and an alternative to Soundpad. It plays sounds through a
 - Dark, light and system theme
 - English and German interface
 - Tray icon (optionally minimize to tray on close)
+- **Updates itself**: the AppImage finds new releases and installs them with one click
 
 ## Requirements
 
@@ -154,6 +155,17 @@ Right-click a sound → *Copy hotkey command* puts the matching command on your 
 
 Inside the window: **Enter/double-click** play, **Esc** stop, **F2** rename, **Del** remove, **Ctrl+F** search (Enter in the search box plays the first match), **Ctrl+R** random sound.
 
+## Updates
+
+The AppImage checks GitHub for a new release a few seconds after it starts. If there is one, it asks whether to install it: Soundpad_Linux downloads the new AppImage, checks it against the release checksum, replaces the old file and restarts. If the file name contains the version, the new file gets the new version in its name and the menu entry is moved to it.
+
+- *Help → Check for updates …* checks right away
+- *Help → Check for updates at start* turns the automatic check off
+- *Skip this version* hides an update until the next one comes out
+- *Help → Show AppImage in file manager* opens the folder the AppImage is in (with the install script: *Show installation folder*)
+- Starting a newer version while an older one is running makes the old one quit and the new one take over
+- Installed with the install script or pip, Soundpad_Linux only tells you about the new version; update it the same way you installed it
+
 ## Language and theme
 
 Switch both under *View*. The default language is English; changing it requires a restart (the app offers to do that for you).
@@ -212,6 +224,7 @@ src/soundpad_linux/
 ├── pwgraph.py          inject mode: reading the PipeWire graph and linking ports
 ├── player.py           playback via ffmpeg + pacat
 ├── ipc.py              controlling a running instance (hotkey commands)
+├── updater.py          update check and AppImage self-update
 ├── models.py           table model and filter
 ├── util.py             helpers
 ├── resources/          app icon
@@ -219,6 +232,9 @@ src/soundpad_linux/
     ├── main_window.py    main window
     ├── category_dialog.py  category editor
     ├── delegates.py      colored category chips
+    ├── icons.py          SVG icons
+    ├── locate.py         show the AppImage or install folder in the file manager
+    ├── update.py         update dialog
     └── widgets.py        smaller widgets
 ```
 

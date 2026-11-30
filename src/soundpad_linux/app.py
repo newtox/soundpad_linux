@@ -1,15 +1,18 @@
 import argparse
+import os
 import signal
 import sys
+import time
 
 from PySide6.QtCore import QCoreApplication, QTimer
+from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from . import __version__
+from . import __version__, updater
 from .config import load_settings
 from .constants import APP_ID, APP_NAME
 from .i18n import set_language, tr
-from .ipc import send_command
+from .ipc import SERVER_NAME, send_command
 
 
 def build_parser():
@@ -46,6 +49,18 @@ def run_remote(cmd):
     return 1
 
 
+def wait_for_handover(seconds=2.5):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        sock = QLocalSocket()
+        sock.connectToServer(SERVER_NAME)
+        if not sock.waitForConnected(200):
+            return True
+        sock.disconnectFromServer()
+    return False
+
+
 def run_gui():
     from .ui import MainWindow
 
@@ -54,7 +69,7 @@ def run_gui():
     app.setApplicationVersion(__version__)
     app.setDesktopFileName(APP_ID)
     app.setQuitOnLastWindowClosed(False)
-    if send_command({"cmd": "show"}):
+    if send_command({"cmd": "show", "version": __version__}) and not wait_for_handover():
         return 0
 
     window = MainWindow()
@@ -65,7 +80,10 @@ def run_gui():
     keepalive = QTimer()
     keepalive.timeout.connect(lambda: None)
     keepalive.start(300)
-    return app.exec()
+    code = app.exec()
+    if window.update_path:
+        os.execve(window.update_path, [window.update_path], updater.clean_environment(os.environ))
+    return code
 
 
 def main():

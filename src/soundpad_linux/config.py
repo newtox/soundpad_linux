@@ -24,6 +24,8 @@ DEFAULT_SETTINGS = {
     "theme": "dark",
     "routing": "virtual",
     "last_dir": str(Path.home()),
+    "update_check": True,
+    "skipped_version": "",
 }
 
 
