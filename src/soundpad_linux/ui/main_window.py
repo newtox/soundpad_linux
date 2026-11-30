@@ -52,7 +52,7 @@ from ..i18n import available_languages, tr
 from ..ipc import CommandServer
 from ..models import CATEGORY_COLUMN, FilterProxy, SoundModel
 from ..player import Player, Prober
-from ..spl import is_windows_path, parse_spl, resolve_missing
+from ..spl import is_windows_path, parse_spl, parse_spl_styles, resolve_missing, write_spl
 from ..theme import DANGER, apply_theme, colors_for
 from ..util import fmt_duration
 from .category_dialog import CategoryDialog
@@ -182,6 +182,7 @@ class MainWindow(QMainWindow):
         self._action(tr("Add sounds …"), self.add_files_dialog, "Ctrl+O", m, "add_sounds")
         self._action(tr("Add folder …"), self.add_folder_dialog, "Ctrl+Shift+O", m, "add_folder")
         self._action(tr("Import Soundpad list (.spl) …"), self.import_spl_dialog, "Ctrl+I", m, "import")
+        self._action(tr("Export Soundpad list (.spl) …"), self.export_spl_dialog, "Ctrl+E", m, "export")
         self._action(tr("Find missing files …"), self.find_missing_dialog, None, m, "find")
         m.addSeparator()
         self._action(tr("New category …"), self.new_category, "Ctrl+N", m, "tag")
@@ -885,6 +886,7 @@ class MainWindow(QMainWindow):
         m = QMenu(self)
         if value and value != ALL:
             m.addAction(icon("edit"), tr("Edit category …"), lambda: self.edit_category(value))
+            m.addAction(icon("export"), tr("Export category …"), lambda: self.export_spl_dialog(value))
             m.addAction(icon("delete"), tr("Delete category"), lambda: self.delete_category(value))
             m.addSeparator()
         m.addAction(icon("add"), tr("New category …"), self.new_category)
@@ -948,6 +950,28 @@ class MainWindow(QMainWindow):
             self._set("last_dir", str(Path(path).parent))
             self.import_spl(path)
 
+    def export_spl_dialog(self, category=None):
+        sounds = [s for s in self.sounds if category is None or s["category"] == category]
+        if not sounds:
+            QMessageBox.information(self, APP_NAME, tr("There are no sounds to export."))
+            return
+        name = category or "Soundpad_Linux"
+        start = str(Path(self.settings["last_dir"]) / f"{name}.spl")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("Export Soundpad list"), start, f"{tr('Soundpad sound list')} (*.spl);;{tr('All files')} (*)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".spl"):
+            path += ".spl"
+        try:
+            write_spl(path, sounds, self.categories)
+        except OSError as e:
+            QMessageBox.critical(self, APP_NAME, tr("Could not write the file:") + f"\n{e}")
+            return
+        self._set("last_dir", str(Path(path).parent))
+        self.statusBar().showMessage(tr("{n} sounds exported to {file}", n=len(sounds), file=Path(path).name), 6000)
+
     def _resolve_with_dialog(self, sounds, title):
         folder = QFileDialog.getExistingDirectory(self, title, self.settings["last_dir"])
         if not folder:
@@ -1010,6 +1034,13 @@ class MainWindow(QMainWindow):
             self.sounds.clear()
             self.model.reset()
         new = self._make_sounds(items)
+        try:
+            styles = parse_spl_styles(path)
+        except OSError:
+            styles = {}
+        for name, style in styles.items():
+            if name not in self.categories.data:
+                self.categories.set(name, style.get("color"), style.get("icon"))
         self.model.append(new)
         self._refresh_categories()
         self._schedule_save()

@@ -70,3 +70,27 @@ def test_utf16_file(tmp_path):
 )
 def test_url_to_path(url, expected):
     assert url_to_path(url) == expected
+
+
+def test_export_round_trip(tmp_path):
+    from soundpad_linux.categories import Categories
+    from soundpad_linux.spl import parse_spl_styles, write_spl
+
+    sounds = [
+        {"title": "Airhorn & Co", "path": "/home/j/a.mp3", "category": "Memes", "duration": 2.4, "plays": 12},
+        {"title": "Bruh", "path": "/home/j/b.wav", "category": "", "duration": None, "plays": 0},
+        {"title": "Ö", "path": "/home/j/ö.ogg", "category": "Gaming", "duration": 65, "plays": 1},
+    ]
+    cats = Categories({"Memes": {"color": "#ff6b6b", "icon": "😂"}})
+    path = tmp_path / "out.spl"
+    write_spl(path, sounds, cats)
+    back = parse_spl(path)
+    assert [(s["title"], s["path"], s["category"], s["plays"]) for s in back] == [
+        ("Airhorn & Co", "/home/j/a.mp3", "Memes", 12),
+        ("Bruh", "/home/j/b.wav", "", 0),
+        ("Ö", "/home/j/ö.ogg", "Gaming", 1),
+    ]
+    assert back[2]["duration"] == 65
+    styles = parse_spl_styles(path)
+    assert styles["Memes"] == {"color": "#ff6b6b", "icon": "😂"}
+    assert "Gaming" in styles

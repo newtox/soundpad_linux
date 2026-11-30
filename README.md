@@ -13,6 +13,7 @@ A soundboard for Linux and an alternative to Soundpad. It plays sounds through a
 - Sound list with number, title, category, duration and play count, plus search and sorting
 - Categories with custom colors and emoji icons. Drag sounds onto a category to move them
 - Import of Soundpad `.spl` files including categories and play counts. Windows paths (`C:\…`) are matched to files in a Linux folder by file name
+- Export of the whole list or a single category as `.spl`, with categories, colors, icons and play counts
 - Add sounds as files, whole folders or via drag and drop
 - Two audio modes: a virtual microphone **Soundpad_Linux-Mic** (your microphone + sounds), or injecting sounds straight into your existing microphone without creating a new device (experimental)
 - Separate volume for others and for yourself, optional self-monitoring on any output device
@@ -131,6 +132,12 @@ Choose "Easy Effects Source" as the microphone. It is picked automatically on fi
 
 Files that couldn't be found are shown in red. Use **Find missing** to search more folders, or right-click a sound → *Relink file* to pick a file manually.
 
+## Exporting a list
+
+*File → Export Soundpad list (.spl) …* (Ctrl+E) saves all sounds with their titles, categories, play counts and the colors and icons of the categories. Right-click a category → *Export category …* saves only that category. The file can be imported again in Soundpad_Linux, e.g. on another PC. It uses the same format as Soundpad on Windows.
+
+The `.spl` file stores where the sounds are, not the sound files themselves. Copy the sound folder along with it; on import, Soundpad_Linux finds files that moved by file name.
+
 ## Categories
 
 - **New category** in the toolbar or right-click the category list
@@ -218,7 +225,7 @@ src/soundpad_linux/
 ├── i18n.py             translations
 ├── locales/            translation files (de.json, …)
 ├── theme.py            dark/light theme
-├── spl.py              Soundpad .spl parser and file matching
+├── spl.py              Soundpad .spl import, export and file matching
 ├── desktop_entry.py    application menu entry for the AppImage
 ├── audio.py            virtual microphone via pactl (PipeWire/PulseAudio)
 ├── pwgraph.py          inject mode: reading the PipeWire graph and linking ports

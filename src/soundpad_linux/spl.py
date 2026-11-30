@@ -6,7 +6,7 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import unquote, urlparse
 
 from .constants import AUDIO_EXT
-from .util import parse_duration, to_int
+from .util import fmt_duration, parse_duration, to_int
 
 ALL_CATEGORY_NAMES = {"all sounds", "alle sounds", "all", "alle"}
 
@@ -117,6 +117,52 @@ def parse_spl(file_path):
             category = cat_of.get(key, "")
         sounds.append(_sound_from_attrs(dict(el.attrib), category))
     return sounds
+
+
+def parse_spl_styles(file_path):
+    text = re.sub(r"^\s*<\?xml[^>]*\?>", "", read_text_any(file_path))
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return {}
+    styles = {}
+    for cat in root.iter("Category"):
+        name = (cat.get("name") or "").strip()
+        style = {k: cat.get(k) for k in ("color", "icon") if cat.get(k)}
+        if name and style and name.lower() not in ALL_CATEGORY_NAMES:
+            styles[name] = style
+    return styles
+
+
+def build_spl(sounds, categories=None):
+    root = ET.Element("Soundlist")
+    for s in sounds:
+        attrs = {"url": s["path"], "title": s["title"]}
+        if s.get("duration"):
+            attrs["duration"] = fmt_duration(s["duration"])
+        if s.get("plays"):
+            attrs["playCount"] = str(s["plays"])
+        ET.SubElement(root, "Sound", attrs)
+    group = ET.SubElement(root, "Categories")
+    every = ET.SubElement(group, "Category", {"name": "All sounds", "type": "1"})
+    for i in range(1, len(sounds) + 1):
+        ET.SubElement(every, "Sound", {"id": str(i)})
+    names = sorted({s["category"] for s in sounds if s.get("category")}, key=str.lower)
+    for name in names:
+        attrs = {"name": name}
+        if categories is not None:
+            attrs["color"] = categories.color(name)
+            attrs["icon"] = categories.icon(name)
+        cat = ET.SubElement(group, "Category", attrs)
+        for i, s in enumerate(sounds, 1):
+            if s.get("category") == name:
+                ET.SubElement(cat, "Sound", {"id": str(i)})
+    ET.indent(root, "  ")
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + ET.tostring(root, "unicode") + "\n"
+
+
+def write_spl(file_path, sounds, categories=None):
+    Path(file_path).write_text(build_spl(sounds, categories), "utf-8")
 
 
 def _parse_spl_regex(text):
