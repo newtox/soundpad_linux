@@ -57,6 +57,7 @@ from ..theme import DANGER, apply_theme, colors_for
 from ..util import fmt_duration
 from .category_dialog import CategoryDialog
 from .delegates import CategoryChipDelegate, CategoryListDelegate
+from .emoji import emoji_icon
 from .icons import icon, pixmap
 from .locate import install_path, reveal, show_location_label
 from .update import Updater
@@ -1083,7 +1084,7 @@ class MainWindow(QMainWindow):
     def _category_submenu(self, parent, sel):
         sub = parent.addMenu(icon("tag"), tr("Move to category"))
         for name in self.categories.names(self.sounds):
-            sub.addAction(f"{self.categories.icon(name)}  {name}",
+            sub.addAction(emoji_icon(self.categories.icon(name)), name,
                           lambda n=name: self._assign_category(sel, n))
         if self.categories.names(self.sounds):
             sub.addSeparator()

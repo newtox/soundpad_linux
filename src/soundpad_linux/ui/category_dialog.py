@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -17,6 +17,9 @@ from PySide6.QtWidgets import (
 from ..categories import DEFAULT_ICON, ICONS, PALETTE, default_color
 from ..i18n import tr
 from .delegates import contrast_text
+from .emoji import emoji_icon, emoji_pixmap
+
+ICON_COLUMNS = 10
 
 
 class CategoryDialog(QDialog):
@@ -30,9 +33,19 @@ class CategoryDialog(QDialog):
 
         layout = QVBoxLayout(self)
 
-        self.preview = QLabel()
-        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview = QWidget()
+        self.preview.setObjectName("preview")
+        self.preview.setAttribute(Qt.WA_StyledBackground, True)
         self.preview.setMinimumHeight(44)
+        row = QHBoxLayout(self.preview)
+        row.setContentsMargins(18, 8, 18, 8)
+        row.setSpacing(8)
+        self.preview_icon = QLabel()
+        self.preview_text = QLabel()
+        row.addStretch(1)
+        row.addWidget(self.preview_icon)
+        row.addWidget(self.preview_text)
+        row.addStretch(1)
         layout.addWidget(self.preview)
 
         layout.addWidget(QLabel(tr("Name")))
@@ -63,14 +76,18 @@ class CategoryDialog(QDialog):
         self.icon_group = QButtonGroup(self)
         self.icon_group.setExclusive(True)
         for i, emoji in enumerate(ICONS):
-            b = QPushButton(emoji)
+            icon = emoji_icon(emoji, 22)
+            b = QPushButton("" if not icon.isNull() else emoji)
+            b.setIcon(icon)
+            b.setIconSize(QSize(22, 22))
+            b.setToolTip(emoji)
             b.setObjectName("emoji")
             b.setCheckable(True)
             b.setFixedSize(38, 38)
             b.setChecked(emoji == self.icon)
             b.clicked.connect(lambda _c=False, e=emoji: self._set_icon(e))
             self.icon_group.addButton(b)
-            grid.addWidget(b, i // 12, i % 12)
+            grid.addWidget(b, i // ICON_COLUMNS, i % ICON_COLUMNS)
         layout.addWidget(grid_widget)
 
         self.error = QLabel()
@@ -117,10 +134,18 @@ class CategoryDialog(QDialog):
     def _update(self):
         name = self.name() or tr("Category")
         text_color = contrast_text(QColor(self.color)).name()
-        self.preview.setText(f"{self.icon}  {name}")
+        glyph = emoji_pixmap(self.icon, 20)
+        if glyph is not None:
+            self.preview_icon.setPixmap(glyph)
+            self.preview_text.setText(name)
+        else:
+            self.preview_icon.clear()
+            self.preview_text.setText(f"{self.icon}  {name}")
+        self.preview_icon.setVisible(glyph is not None)
         self.preview.setStyleSheet(
-            f"background: {self.color}; color: {text_color}; border-radius: 22px; "
-            "font-size: 16px; font-weight: 700; padding: 8px 18px;"
+            f"QWidget#preview {{ background: {self.color}; border-radius: 22px; }}"
+            f"QWidget#preview QLabel {{ color: {text_color}; font-size: 16px; font-weight: 700;"
+            " background: transparent; }"
         )
         duplicate = self.name().lower() in self.existing
         self.error.setText(tr("A category with this name already exists.") if duplicate else "")

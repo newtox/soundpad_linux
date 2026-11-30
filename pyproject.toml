@@ -35,7 +35,7 @@ version = { attr = "soundpad_linux.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-soundpad_linux = ["locales/*.json", "resources/*.png"]
+soundpad_linux = ["locales/*.json", "resources/*.png", "resources/emoji/*.svg", "resources/emoji/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

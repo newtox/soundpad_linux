@@ -2,6 +2,7 @@ from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QApplication, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
+from .emoji import draw_emoji, emoji_pixmap
 from .widgets import COLOR_ROLE, COUNT_ROLE, ICON_ROLE
 
 
@@ -30,10 +31,13 @@ class CategoryChipDelegate(QStyledItemDelegate):
             return
         _draw_base(option, index, painter, self)
         color = QColor(self.categories.color(name))
-        text = f"{self.categories.icon(name)}  {name}"
+        emoji = self.categories.icon(name)
+        glyph = emoji_pixmap(emoji, 15)
+        text = name if glyph is not None else f"{emoji}  {name}"
+        lead = 21 if glyph is not None else 0
         fm = option.fontMetrics
         r = option.rect.adjusted(6, 4, -6, -4)
-        chip = QRect(r.left(), r.top(), min(r.width(), fm.horizontalAdvance(text) + 20), r.height())
+        chip = QRect(r.left(), r.top(), min(r.width(), fm.horizontalAdvance(text) + lead + 24), r.height())
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
@@ -44,6 +48,9 @@ class CategoryChipDelegate(QStyledItemDelegate):
         f.setBold(True)
         painter.setFont(f)
         inner = chip.adjusted(10, 0, -8, 0)
+        if glyph is not None:
+            painter.drawPixmap(inner.left(), inner.center().y() - 7, glyph)
+            inner = inner.adjusted(lead, 0, 0, 0)
         painter.drawText(inner, Qt.AlignVCenter | Qt.AlignLeft, fm.elidedText(text, Qt.ElideRight, inner.width()))
         painter.restore()
 
@@ -77,8 +84,7 @@ class CategoryListDelegate(QStyledItemDelegate):
         badge = QRect(r.left() + 10, r.center().y() - 12, 25, 25)
         painter.setBrush(color)
         painter.drawRoundedRect(badge, 7, 7)
-        painter.setPen(contrast_text(color))
-        painter.drawText(badge, Qt.AlignCenter, icon)
+        draw_emoji(painter, badge, icon, 16, contrast_text(color))
 
         fm = option.fontMetrics
         count_text = str(count) if count is not None else ""

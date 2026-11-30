@@ -227,11 +227,12 @@ src/soundpad_linux/
 ├── updater.py          update check and AppImage self-update
 ├── models.py           table model and filter
 ├── util.py             helpers
-├── resources/          app icon
+├── resources/          app icon and category emoji (Twemoji)
 └── ui/
     ├── main_window.py    main window
     ├── category_dialog.py  category editor
     ├── delegates.py      colored category chips
+    ├── emoji.py          drawing the bundled category emoji
     ├── icons.py          SVG icons
     ├── locate.py         show the AppImage or install folder in the file manager
     ├── update.py         update dialog
@@ -251,6 +252,8 @@ The new language shows up under *View → Language* automatically.
 This project is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA)** License.
 
 - **License**: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The category emoji are from [Twemoji](https://github.com/jdecked/twemoji) (© Twitter, Inc. and other contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). They are bundled so they show up even when your system has no emoji font Qt can use.
 
 ## Contact
 
