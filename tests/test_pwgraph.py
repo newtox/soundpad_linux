@@ -56,3 +56,25 @@ def test_plan_links_without_outputs():
 
 def test_recorder_apps(objects):
     assert pwgraph.recorder_apps(objects, "easyeffects_source") == ["Discord", "obs"]
+
+
+def _add_jack_client(objects, props):
+    objects.append({"id": 300, "type": "PipeWire:Interface:Node", "info": {"props": props}})
+    for pid, name in ((301, "tm_in_HW1_L"), (302, "tm_in_HW1_R")):
+        objects.append({"id": pid, "type": "PipeWire:Interface:Port",
+                        "info": {"direction": "input", "props": {"node.id": 300, "port.name": name}}})
+    for lid, (out_port, in_port) in ((303, (81, 301)), (304, (81, 302))):
+        objects.append({"id": lid, "type": "PipeWire:Interface:Link",
+                        "info": {"output-node-id": 80, "output-port-id": out_port,
+                                 "input-node-id": 300, "input-port-id": in_port}})
+
+
+def test_finds_jack_clients_without_media_class(objects):
+    _add_jack_client(objects, {"node.name": "TuxMeeter", "node.description": "TuxMeeter", "client.api": "jack"})
+    assert pwgraph.recorder_ports(objects, "alsa_input.rode") == [(91, "MONO"), (301, "FL"), (302, "FR")]
+    assert "TuxMeeter" in pwgraph.recorder_apps(objects, "alsa_input.rode")
+
+
+def test_ignores_nodes_without_media_class_that_are_not_jack(objects):
+    _add_jack_client(objects, {"node.name": "something"})
+    assert pwgraph.recorder_ports(objects, "alsa_input.rode") == [(91, "MONO")]

@@ -46,6 +46,29 @@ def index(objects):
     return nodes, ports, links
 
 
+_LEFT = ("_FL", "_L", "_LEFT", "_1")
+_RIGHT = ("_FR", "_R", "_RIGHT", "_2")
+
+
+def _channel(port_props):
+    channel = port_props.get("audio.channel")
+    if channel:
+        return channel
+    name = str(port_props.get("port.name", "")).upper()
+    if name.endswith(_LEFT):
+        return "FL"
+    if name.endswith(_RIGHT):
+        return "FR"
+    return "MONO"
+
+
+def _is_recorder(props):
+    media_class = str(props.get("media.class", ""))
+    if media_class.startswith(("Stream/Input/Audio", "Stream/Duplex/Audio")):
+        return True
+    return not media_class and props.get("client.api") == "jack"
+
+
 def _node_ids(nodes, name):
     return {nid for nid, n in nodes.items() if _props(n).get("node.name") == name}
 
@@ -63,7 +86,7 @@ def _recorders(objects, source_name, exclude_prefix=""):
         if node is None:
             continue
         p = _props(node)
-        if not str(p.get("media.class", "")).startswith("Stream/Input/Audio"):
+        if not _is_recorder(p):
             continue
         if exclude_prefix and str(p.get("node.name", "")).startswith(exclude_prefix):
             continue
@@ -72,7 +95,7 @@ def _recorders(objects, source_name, exclude_prefix=""):
         port_id = _int(link.get("input-port-id"))
         port = ports.get(port_id)
         if port is not None:
-            found[port_id] = (p, _props(port).get("audio.channel") or "MONO")
+            found[port_id] = (p, _channel(_props(port)))
     return found
 
 
