@@ -170,7 +170,7 @@ class MainWindow(QMainWindow):
         a = QAction(text, self)
         if icon_name:
             self._mark(a, icon_name)
-        a.triggered.connect(slot)
+        a.triggered.connect(lambda _checked=False: slot())
         if shortcut:
             a.setShortcut(QKeySequence(shortcut))
         if menu is not None:
