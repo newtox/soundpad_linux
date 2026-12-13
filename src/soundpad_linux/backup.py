@@ -5,10 +5,12 @@ import zipfile
 from pathlib import Path
 
 from . import __version__
+from .categories import ICON_DIR, custom_icon_name, custom_icon_path
 
 MANIFEST = "soundpad_linux_backup.json"
 FORMAT = 1
 SOUND_DIR = "sounds/"
+ICON_MEMBER_DIR = "icons/"
 DEVICE_SETTINGS = ("mic", "monitor_sink", "last_dir")
 CHUNK = 1024 * 1024
 
@@ -39,7 +41,7 @@ def _copy(src, dst, done, total, progress, cancelled):
             progress(done, total)
 
 
-def create_backup(path, settings, sounds, categories, progress=None, cancelled=None):
+def create_backup(path, settings, sounds, categories, progress=None, cancelled=None, icon_dir=None):
     files, missing, entries = {}, [], []
     for s in sounds:
         src = s["path"]
@@ -66,6 +68,11 @@ def create_backup(path, settings, sounds, categories, progress=None, cancelled=N
             for src, member in files.items():
                 with open(src, "rb") as f, z.open(member, "w", force_zip64=True) as out:
                     done = _copy(f, out, done, total, progress, cancelled)
+            for meta in categories.values():
+                icon_path = custom_icon_path((meta or {}).get("icon"), icon_dir)
+                member = ICON_MEMBER_DIR + custom_icon_name(meta["icon"]) if icon_path else None
+                if icon_path and icon_path.is_file() and member not in z.namelist():
+                    z.write(icon_path, member)
         os.replace(part, path)
     except BaseException:
         part.unlink(missing_ok=True)
@@ -117,7 +124,25 @@ def _target_for(folder, member, size, used):
     return candidate
 
 
-def restore_files(path, backup, folder, progress=None, cancelled=None):
+def restore_icons(path, icon_dir=None):
+    folder = Path(icon_dir or ICON_DIR)
+    restored = 0
+    with zipfile.ZipFile(path) as z:
+        for info in z.infolist():
+            if not info.filename.startswith(ICON_MEMBER_DIR) or info.is_dir():
+                continue
+            name = Path(info.filename).name
+            if not name or name != info.filename[len(ICON_MEMBER_DIR):]:
+                continue
+            target = folder / name
+            if not target.exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(z.read(info))
+            restored += 1
+    return restored
+
+
+def restore_files(path, backup, folder, progress=None, cancelled=None, icon_dir=None):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     targets, used, items = {}, set(), []
@@ -144,6 +169,7 @@ def restore_files(path, backup, folder, progress=None, cancelled=None):
                 if progress is not None:
                     progress(done, total)
             targets[member] = str(target)
+    restore_icons(path, icon_dir)
     for s in backup["sounds"]:
         file_path = targets.get(s["file"]) if s["file"] else s["path"]
         if not file_path:

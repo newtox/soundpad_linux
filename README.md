@@ -11,7 +11,7 @@ A soundboard for Linux and an alternative to Soundpad. It plays sounds through a
 ## Features
 
 - Sound list with number, title, category, duration and play count, plus search and sorting
-- Categories with custom colors and emoji icons. Drag sounds onto a category to move them
+- Categories with custom colors and icons: an emoji or your own image (PNG, JPG, SVG, WebP, GIF, BMP, ICO). Drag sounds onto a category to move them
 - Import of Soundpad `.spl` files including categories and play counts. Windows paths (`C:\…`) are matched to files in a Linux folder by file name
 - Export of the whole list or a single category as `.spl`, with categories, colors, icons and play counts
 - **Backups**: one zip file with the list, categories, settings and all sound files, e.g. to move to another PC
@@ -149,6 +149,7 @@ The `.spl` file stores where the sounds are, not the sound files themselves. Cop
 
 - **New category** in the toolbar or right-click the category list
 - Double-click a category (or right-click → *Edit category*) to change its name, color and icon
+- *Own image …* in the category editor uses any picture as the icon. It is copied to `~/.config/soundpad_linux/icons/`, so the original file can be moved or deleted. Backups include these images
 - Drag sounds from the list onto a category to move them, or right-click → *Move to category*
 - New sounds are added to the currently selected category
 
@@ -187,6 +188,7 @@ Switch both under *View*. The default language is English; changing it requires 
 ## Files
 
 - Settings, categories and sound list: `~/.config/soundpad_linux/config.json`
+- Custom category icons: `~/.config/soundpad_linux/icons/`
 - Supported formats: anything ffmpeg can read (mp3, wav, ogg, opus, flac, m4a, …)
 
 ## Development

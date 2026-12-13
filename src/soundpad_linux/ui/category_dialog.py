@@ -5,19 +5,30 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ..categories import DEFAULT_ICON, ICONS, PALETTE, default_color
+from ..categories import (
+    DEFAULT_ICON,
+    ICONS,
+    IMAGE_EXT,
+    PALETTE,
+    default_color,
+    import_icon,
+    is_custom_icon,
+)
+from ..constants import APP_NAME
 from ..i18n import tr
 from .delegates import contrast_text
-from .emoji import emoji_icon, emoji_pixmap
+from .emoji import emoji_icon, emoji_pixmap, image_ok
 
 ICON_COLUMNS = 10
 
@@ -90,6 +101,24 @@ class CategoryDialog(QDialog):
             grid.addWidget(b, i // ICON_COLUMNS, i % ICON_COLUMNS)
         layout.addWidget(grid_widget)
 
+        own = QHBoxLayout()
+        self.custom_button = QPushButton()
+        self.custom_button.setObjectName("emoji")
+        self.custom_button.setCheckable(True)
+        self.custom_button.setFixedSize(38, 38)
+        self.custom_button.setIconSize(QSize(22, 22))
+        self.custom_button.setToolTip(tr("Own image"))
+        self.custom_button.clicked.connect(self._use_custom)
+        self.icon_group.addButton(self.custom_button)
+        own.addWidget(self.custom_button)
+        choose = QPushButton(tr("Own image …"))
+        choose.clicked.connect(self._pick_image)
+        own.addWidget(choose)
+        own.addStretch(1)
+        layout.addLayout(own)
+        self.custom_icon = self.icon if is_custom_icon(self.icon) else None
+        self._update_custom_button()
+
         self.error = QLabel()
         self.error.setStyleSheet("color: #ef4b5c;")
         layout.addWidget(self.error)
@@ -123,6 +152,35 @@ class CategoryDialog(QDialog):
     def _set_color(self, color):
         self.color = color
         self._update()
+
+    def _update_custom_button(self):
+        self.custom_button.setVisible(self.custom_icon is not None)
+        if self.custom_icon is not None:
+            self.custom_button.setIcon(emoji_icon(self.custom_icon, 22))
+            self.custom_button.setChecked(self.icon == self.custom_icon)
+
+    def _use_custom(self):
+        if self.custom_icon is not None:
+            self._set_icon(self.custom_icon)
+
+    def _pick_image(self):
+        patterns = " ".join(f"*{e}" for e in sorted(IMAGE_EXT))
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("Choose icon image"), "", f"{tr('Images')} ({patterns});;{tr('All files')} (*)",
+        )
+        if not path:
+            return
+        try:
+            if not image_ok(path):
+                raise ValueError(path)
+            icon = import_icon(path)
+        except (OSError, ValueError):
+            QMessageBox.warning(self, APP_NAME, tr("Could not load the image."))
+            return
+        emoji_pixmap.cache_clear()
+        self.custom_icon = icon
+        self._set_icon(icon)
+        self._update_custom_button()
 
     def _set_icon(self, icon):
         self.icon = icon

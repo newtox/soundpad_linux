@@ -4,6 +4,7 @@ import zipfile
 import pytest
 
 from soundpad_linux import backup
+from soundpad_linux.categories import custom_icon_path, import_icon
 
 
 def make_sounds(tmp_path):
@@ -81,3 +82,21 @@ def test_cancel_leaves_no_file(tmp_path):
         backup.create_backup(out, {}, make_sounds(tmp_path), {}, cancelled=lambda: True)
     assert not out.exists()
     assert not any(p.name.endswith(".part") for p in tmp_path.iterdir())
+
+
+def test_custom_icons_are_backed_up_and_restored(tmp_path):
+    src = tmp_path / "logo.png"
+    src.write_bytes(b"\x89PNG icon")
+    icons = tmp_path / "icons"
+    icon = import_icon(src, icons)
+    out = tmp_path / "backup.zip"
+    backup.create_backup(out, {}, make_sounds(tmp_path), {"Memes": {"icon": icon}, "Games": {"icon": "🐸"}},
+                         icon_dir=icons)
+    with zipfile.ZipFile(out) as z:
+        assert "icons/" + custom_icon_path(icon, icons).name in z.namelist()
+
+    data = backup.read_backup(out)
+    assert data["categories"]["Memes"]["icon"] == icon
+    target = tmp_path / "icons_restored"
+    backup.restore_files(out, data, tmp_path / "restored", icon_dir=target)
+    assert custom_icon_path(icon, target).read_bytes() == b"\x89PNG icon"

@@ -1,4 +1,9 @@
+import hashlib
+import shutil
 import zlib
+from pathlib import Path
+
+from .config import CONFIG_DIR
 
 PALETTE = [
     "#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9",
@@ -14,6 +19,38 @@ ICONS = [
 ]
 
 DEFAULT_ICON = "🎵"
+
+ICON_DIR = CONFIG_DIR / "icons"
+CUSTOM_PREFIX = "file:"
+IMAGE_EXT = frozenset({".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".bmp", ".ico"})
+
+
+def is_custom_icon(icon):
+    return isinstance(icon, str) and icon.startswith(CUSTOM_PREFIX)
+
+
+def custom_icon_name(icon):
+    return Path(icon[len(CUSTOM_PREFIX):]).name if is_custom_icon(icon) else ""
+
+
+def custom_icon_path(icon, icon_dir=None):
+    name = custom_icon_name(icon)
+    return Path(icon_dir or ICON_DIR) / name if name else None
+
+
+def import_icon(src, icon_dir=None):
+    src = Path(src)
+    suffix = src.suffix.lower()
+    if suffix not in IMAGE_EXT:
+        raise ValueError(f"unsupported image type: {suffix or src.name}")
+    data = src.read_bytes()
+    name = hashlib.sha1(data).hexdigest()[:16] + suffix
+    folder = Path(icon_dir or ICON_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / name
+    if not target.exists():
+        shutil.copyfile(src, target)
+    return CUSTOM_PREFIX + name
 
 
 def default_color(name):

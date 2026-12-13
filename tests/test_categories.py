@@ -1,4 +1,14 @@
-from soundpad_linux.categories import DEFAULT_ICON, PALETTE, Categories, default_color
+import pytest
+
+from soundpad_linux.categories import (
+    DEFAULT_ICON,
+    PALETTE,
+    Categories,
+    custom_icon_path,
+    default_color,
+    import_icon,
+    is_custom_icon,
+)
 
 
 def sounds():
@@ -43,3 +53,28 @@ def test_delete_clears_sounds():
     c.delete("Memes", data)
     assert "Memes" not in c.data
     assert [s["category"] for s in data] == ["", "", "", "Games"]
+
+
+def test_import_icon_copies_once_and_resolves(tmp_path):
+    src = tmp_path / "Logo.PNG"
+    src.write_bytes(b"\x89PNG fake")
+    icons = tmp_path / "icons"
+    icon = import_icon(src, icons)
+    assert is_custom_icon(icon)
+    assert import_icon(src, icons) == icon
+    assert custom_icon_path(icon, icons).read_bytes() == b"\x89PNG fake"
+    assert custom_icon_path(icon, icons).suffix == ".png"
+    assert len(list(icons.iterdir())) == 1
+    assert not is_custom_icon("🐸")
+    assert custom_icon_path("🐸", icons) is None
+
+
+def test_import_icon_rejects_other_files(tmp_path):
+    src = tmp_path / "sound.mp3"
+    src.write_bytes(b"x")
+    with pytest.raises(ValueError):
+        import_icon(src, tmp_path / "icons")
+
+
+def test_custom_icon_path_stays_in_icon_dir(tmp_path):
+    assert custom_icon_path("file:../../etc/passwd", tmp_path) == tmp_path / "passwd"
