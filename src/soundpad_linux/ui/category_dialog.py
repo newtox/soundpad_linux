@@ -1,3 +1,5 @@
+import random
+
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -9,9 +11,11 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -31,6 +35,10 @@ from .delegates import contrast_text
 from .emoji import emoji_icon, emoji_pixmap, image_ok
 
 ICON_COLUMNS = 10
+ICON_ROWS_VISIBLE = 5
+ICON_SIZE = 38
+ICON_SPACING = 4
+ICON_PITCH = ICON_SIZE + ICON_SPACING
 
 
 class CategoryDialog(QDialog):
@@ -43,6 +51,7 @@ class CategoryDialog(QDialog):
         self.setMinimumWidth(460)
 
         layout = QVBoxLayout(self)
+        layout.setSizeConstraint(QLayout.SetFixedSize)
 
         self.preview = QWidget()
         self.preview.setObjectName("preview")
@@ -76,16 +85,20 @@ class CategoryDialog(QDialog):
         custom = QPushButton(tr("Custom …"))
         custom.clicked.connect(self._pick_custom)
         colors.addWidget(custom)
+        random_color = QPushButton(tr("Random"))
+        random_color.clicked.connect(self._random_color)
+        colors.addWidget(random_color)
         colors.addStretch(1)
         layout.addLayout(colors)
 
         layout.addWidget(QLabel(tr("Icon")))
         grid_widget = QWidget()
         grid = QGridLayout(grid_widget)
-        grid.setSpacing(4)
+        grid.setSpacing(ICON_SPACING)
         grid.setContentsMargins(0, 0, 0, 0)
         self.icon_group = QButtonGroup(self)
         self.icon_group.setExclusive(True)
+        self.icon_buttons = {}
         for i, emoji in enumerate(ICONS):
             icon = emoji_icon(emoji, 22)
             b = QPushButton("" if not icon.isNull() else emoji)
@@ -94,18 +107,36 @@ class CategoryDialog(QDialog):
             b.setToolTip(emoji)
             b.setObjectName("emoji")
             b.setCheckable(True)
-            b.setFixedSize(38, 38)
+            b.setFixedSize(ICON_SIZE, ICON_SIZE)
             b.setChecked(emoji == self.icon)
             b.clicked.connect(lambda _c=False, e=emoji: self._set_icon(e))
             self.icon_group.addButton(b)
+            self.icon_buttons[emoji] = b
             grid.addWidget(b, i // ICON_COLUMNS, i % ICON_COLUMNS)
-        layout.addWidget(grid_widget)
+        self.icon_scroll = QScrollArea()
+        self.icon_scroll.setWidget(grid_widget)
+        self.icon_scroll.setWidgetResizable(False)
+        self.icon_scroll.setFrameShape(QScrollArea.NoFrame)
+        self.icon_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.icon_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        self.icon_scroll.viewport().setAutoFillBackground(False)
+        grid_widget.setAutoFillBackground(False)
+        grid_widget.adjustSize()
+        bar = self.icon_scroll.verticalScrollBar()
+        bar.setSingleStep(ICON_PITCH)
+        bar.setPageStep(ICON_PITCH * ICON_ROWS_VISIBLE)
+        bar.valueChanged.connect(self._snap_scroll)
+        self.icon_scroll.setFixedSize(
+            grid_widget.sizeHint().width() + ICON_SPACING * 2 + bar.sizeHint().width(),
+            ICON_PITCH * ICON_ROWS_VISIBLE - ICON_SPACING,
+        )
+        layout.addWidget(self.icon_scroll, 0, Qt.AlignLeft)
 
         own = QHBoxLayout()
         self.custom_button = QPushButton()
         self.custom_button.setObjectName("emoji")
         self.custom_button.setCheckable(True)
-        self.custom_button.setFixedSize(38, 38)
+        self.custom_button.setFixedSize(ICON_SIZE, ICON_SIZE)
         self.custom_button.setIconSize(QSize(22, 22))
         self.custom_button.setToolTip(tr("Own image"))
         self.custom_button.clicked.connect(self._use_custom)
@@ -114,6 +145,9 @@ class CategoryDialog(QDialog):
         choose = QPushButton(tr("Own image …"))
         choose.clicked.connect(self._pick_image)
         own.addWidget(choose)
+        random_icon = QPushButton(tr("Random"))
+        random_icon.clicked.connect(self._random_icon)
+        own.addWidget(random_icon)
         own.addStretch(1)
         layout.addLayout(own)
         self.custom_icon = self.icon if is_custom_icon(self.icon) else None
@@ -148,6 +182,45 @@ class CategoryDialog(QDialog):
             for b in self.color_group.buttons():
                 b.setChecked(False)
             self._set_color(c.name())
+
+    def _random_color(self):
+        current = QColor(self.color).hsvHueF()
+        while True:
+            hue = random.random()
+            if current < 0 or min(abs(hue - current), 1 - abs(hue - current)) > 0.08:
+                break
+        self.color_group.setExclusive(False)
+        for b in self.color_group.buttons():
+            b.setChecked(False)
+        self.color_group.setExclusive(True)
+        self._set_color(QColor.fromHsvF(hue, random.uniform(0.45, 0.7), random.uniform(0.85, 0.97)).name())
+
+    def _random_icon(self):
+        choices = [e for e in ICONS if e != self.icon]
+        emoji = random.choice(choices)
+        self.icon_buttons[emoji].setChecked(True)
+        self._reveal(self.icon_buttons[emoji])
+        self._set_icon(emoji)
+
+    def _snap_scroll(self, value):
+        snapped = round(value / ICON_PITCH) * ICON_PITCH
+        bar = self.icon_scroll.verticalScrollBar()
+        if snapped != value:
+            bar.setValue(min(snapped, bar.maximum()))
+
+    def _reveal(self, button):
+        bar = self.icon_scroll.verticalScrollBar()
+        row = button.y() // ICON_PITCH
+        top = bar.value() // ICON_PITCH
+        if row < top:
+            bar.setValue(row * ICON_PITCH)
+        elif row >= top + ICON_ROWS_VISIBLE:
+            bar.setValue((row - ICON_ROWS_VISIBLE + 1) * ICON_PITCH)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.icon in self.icon_buttons:
+            self._reveal(self.icon_buttons[self.icon])
 
     def _set_color(self, color):
         self.color = color

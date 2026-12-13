@@ -149,6 +149,7 @@ The `.spl` file stores where the sounds are, not the sound files themselves. Cop
 
 - **New category** in the toolbar or right-click the category list
 - Double-click a category (or right-click → *Edit category*) to change its name, color and icon
+- *Random* next to the colors or the icons picks a random color or icon
 - *Own image …* in the category editor uses any picture as the icon. It is copied to `~/.config/soundpad_linux/icons/`, so the original file can be moved or deleted. Backups include these images
 - Drag sounds from the list onto a category to move them, or right-click → *Move to category*
 - New sounds are added to the currently selected category
