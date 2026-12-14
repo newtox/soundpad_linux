@@ -19,6 +19,7 @@ A soundboard for Linux and an alternative to Soundpad. It plays sounds through a
 - Two audio modes: a virtual microphone **Soundpad_Linux-Mic** (your microphone + sounds), or injecting sounds straight into your existing microphone without creating a new device (experimental)
 - Separate volume for others and for yourself, optional self-monitoring on any output device
 - "Play only for me" to preview sounds
+- **Recording**: capture whatever plays on an output (e.g. a YouTube video), a microphone or a single app and save it as MP3, OGG or WAV, straight into your sound list
 - Command line control for global hotkeys (works on Wayland too)
 - Dark, light and system theme
 - English and German interface
@@ -145,6 +146,22 @@ The `.spl` file stores where the sounds are, not the sound files themselves. Cop
 
 *File → Restore backup …* reads such a file, copies the sound files into a folder you choose (`~/Music/Soundpad_Linux` by default) and adds the sounds to your list or replaces it. When you replace the list, the settings are restored too and Soundpad_Linux restarts. Device choices (microphone, output) are not part of the backup, because they differ between PCs.
 
+## Recording
+
+*File → Record …* (Ctrl+Shift+R) or **Record** in the toolbar opens the recorder:
+
+1. Choose the **source**:
+   - *Everything I hear* – your default output, i.e. everything you hear
+   - *Output: …* – everything that plays on that device, e.g. a TuxMeeter or Voicemeeter-style bus
+   - *Input: …* – a microphone
+   - *App: …* – only that app (e.g. Firefox). The app only shows up while it is playing; click the refresh button to update the list
+2. Choose the category, file name and format (MP3, OGG or WAV). The recorder starts with the category that is selected in the main window and saves into the folder where that category's sounds already are, e.g. `Sounds/Memes`. For an empty category, or if you want somewhere else, pick the folder yourself
+3. Click **Record**, start the video or sound, then click **Stop**
+
+Silence at the start and end is cut off automatically, so it doesn't matter how long it takes you to press play. The new file is added to the sound list in the chosen category (both can be turned off). `soundpad_linux --record` starts or stops a recording, so you can put it on a hotkey too.
+
+Recording uses `parec` and `ffmpeg`, which you already need for playback.
+
 ## Categories
 
 - **New category** in the toolbar or right-click the category list
@@ -163,13 +180,14 @@ soundpad_linux --play 12          # sound no. 12
 soundpad_linux --play-title bruh  # by title
 soundpad_linux --random           # random sound
 soundpad_linux --stop             # stop everything
+soundpad_linux --record           # start or stop a recording
 ```
 
 With the AppImage, use the path to the AppImage instead of `soundpad_linux`, e.g. `/home/you/Apps/Soundpad_Linux-0.3.0-x86_64.AppImage --play 12`.
 
 Right-click a sound → *Copy hotkey command* puts the matching command on your clipboard – including the right path when running as AppImage.
 
-Inside the window: **Enter/double-click** play, **Esc** stop, **F2** rename, **Del** remove, **Ctrl+F** search (Enter in the search box plays the first match), **Ctrl+R** random sound.
+Inside the window: **Enter/double-click** play, **Esc** stop, **F2** rename, **Del** remove, **Ctrl+F** search (Enter in the search box plays the first match), **Ctrl+R** random sound, **Ctrl+Shift+R** recorder.
 
 ## Updates
 
@@ -241,6 +259,7 @@ src/soundpad_linux/
 ├── audio.py            virtual microphone via pactl (PipeWire/PulseAudio)
 ├── pwgraph.py          inject mode: reading the PipeWire graph and linking ports
 ├── player.py           playback via ffmpeg + pacat
+├── recorder.py         recording via parec + ffmpeg
 ├── ipc.py              controlling a running instance (hotkey commands)
 ├── updater.py          update check and AppImage self-update
 ├── models.py           table model and filter
@@ -250,6 +269,7 @@ src/soundpad_linux/
     ├── main_window.py    main window
     ├── category_dialog.py  category editor
     ├── backup_ui.py      backup and restore dialogs
+    ├── record_dialog.py  recorder window
     ├── delegates.py      colored category chips
     ├── emoji.py          drawing the bundled category emoji
     ├── icons.py          SVG icons

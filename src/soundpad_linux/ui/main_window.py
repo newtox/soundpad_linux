@@ -61,6 +61,7 @@ from .delegates import CategoryChipDelegate, CategoryListDelegate
 from .emoji import emoji_icon
 from .icons import icon, pixmap
 from .locate import install_path, reveal, show_location_label
+from .record_dialog import RecordDialog
 from .update import Updater
 from .widgets import (
     ALL,
@@ -110,6 +111,7 @@ class MainWindow(QMainWindow):
         self.icon_targets = []
         self.updater = Updater(self)
         self.backups = BackupActions(self)
+        self.record_dialog = None
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
@@ -192,6 +194,8 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._action(tr("New category …"), self.new_category, "Ctrl+N", m, "tag")
         m.addSeparator()
+        self._action(tr("Record …"), self.show_recorder, "Ctrl+Shift+R", m, "record")
+        m.addSeparator()
         if os.environ.get("APPIMAGE"):
             self._action(tr("Add to application menu"), self.add_to_app_menu, None, m, "menu_add")
             self._action(tr("Remove from application menu"), self.remove_from_app_menu, None, m, "menu_remove")
@@ -254,6 +258,7 @@ class MainWindow(QMainWindow):
             tb.addAction(self._action(text, slot, icon_name=name))
         tb.addSeparator()
         tb.addAction(self._action(tr("Random"), self.play_random, icon_name="random"))
+        tb.addAction(self._action(tr("Record"), self.show_recorder, icon_name="record"))
 
     def _build_ui(self):
         central = QWidget()
@@ -416,6 +421,7 @@ class MainWindow(QMainWindow):
         self._mark(menu.addAction(tr("Show"), self._show_window), "window")
         self._mark(menu.addAction(tr("Stop"), self.player.stop_all), "stop")
         self._mark(menu.addAction(tr("Play random sound"), self.play_random), "random")
+        self._mark(menu.addAction(tr("Start/stop recording"), self.toggle_recording), "record")
         menu.addSeparator()
         self._mark(menu.addAction(tr("Quit"), self.quit_app), "quit")
         self.tray.setContextMenu(menu)
@@ -508,6 +514,8 @@ class MainWindow(QMainWindow):
             self.play_random()
         elif c == "stop":
             self.player.stop_all()
+        elif c == "record":
+            self.toggle_recording()
         elif c == "show":
             if updater.is_newer(str(cmd.get("version", "0"))):
                 self.quit_app()
@@ -824,6 +832,8 @@ class MainWindow(QMainWindow):
     def _on_category_changed(self, item, _previous):
         if item is not None:
             self.proxy.set_category(self._current_category())
+            if self.record_dialog is not None:
+                self.record_dialog.follow_category(self.proxy.category)
 
     def _assign_category(self, sounds, category):
         for s in sounds:
@@ -933,6 +943,32 @@ class MainWindow(QMainWindow):
         self._schedule_save()
         self._probe_unknown(new)
         self.statusBar().showMessage(tr("{n} sound(s) added.", n=len(new)), 4000)
+
+    def add_recording(self, path, title, category):
+        new = self._make_sounds([{"title": title, "path": str(Path(path).resolve()), "category": category}])
+        if not new:
+            return
+        self.model.append(new)
+        self._refresh_categories()
+        self._schedule_save()
+        self._probe_unknown(new)
+
+    def recorder(self):
+        if self.record_dialog is None:
+            self.record_dialog = RecordDialog(self)
+        return self.record_dialog
+
+    def show_recorder(self):
+        dialog = self.recorder()
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def toggle_recording(self):
+        dialog = self.recorder()
+        if not dialog.isVisible():
+            dialog.show()
+        dialog.toggle()
 
     def add_files_dialog(self):
         files, _ = QFileDialog.getOpenFileNames(self, tr("Add sounds"), self.settings["last_dir"], audio_filter())
@@ -1215,6 +1251,8 @@ class MainWindow(QMainWindow):
         if self.cleaned_up:
             return
         self.cleaned_up = True
+        if self.record_dialog is not None:
+            self.record_dialog.shutdown()
         self.player.stop_all()
         self.router.teardown()
         self.save_timer.stop()

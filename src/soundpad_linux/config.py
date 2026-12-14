@@ -26,6 +26,11 @@ DEFAULT_SETTINGS = {
     "last_dir": str(Path.home()),
     "update_check": True,
     "skipped_version": "",
+    "record_source": "@DEFAULT_MONITOR@",
+    "record_dir": "",
+    "record_format": "mp3",
+    "record_trim": True,
+    "record_add": True,
 }
 
 

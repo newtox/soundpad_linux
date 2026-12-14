@@ -26,6 +26,7 @@ def build_parser():
     group.add_argument("--play-title", metavar="TEXT", help=tr("play a sound by its title"))
     group.add_argument("--random", action="store_true", help=tr("play a random sound"))
     group.add_argument("--stop", action="store_true", help=tr("stop all sounds"))
+    group.add_argument("--record", action="store_true", help=tr("start or stop a recording"))
     return parser
 
 
@@ -38,6 +39,8 @@ def command_from_args(args):
         return {"cmd": "random"}
     if args.stop:
         return {"cmd": "stop"}
+    if args.record:
+        return {"cmd": "record"}
     return None
 
 

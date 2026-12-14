@@ -54,6 +54,7 @@ PATHS = {
     "megaphone": '<path d="M4 10v4a1 1 0 0 0 1 1h3l7 4V5L8 9H5a1 1 0 0 0-1 1z"/>'
                  '<path d="M8 15l1.5 4.5M18.5 9.5a3.5 3.5 0 0 1 0 5"/>',
     "speaker": '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/>',
+    "record": '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="COLOR"/>',
     "reload": '<path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/>',
 }
 
