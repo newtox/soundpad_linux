@@ -2,7 +2,6 @@ import array
 import json
 import math
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 from .constants import APP_NAME, MIX_SINK, VIRTUAL_MIC
+from .files import safe_filename
 from .i18n import tr
 
 RATE = 48000
@@ -25,9 +25,6 @@ FORMATS = {
     "ogg": ["-c:a", "libvorbis", "-q:a", "6"],
     "wav": ["-c:a", "pcm_s16le"],
 }
-
-_UNSAFE = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
-
 
 def missing_tools():
     return [t for t in ("parec", "ffmpeg") if not shutil.which(t)]
@@ -116,8 +113,7 @@ def category_folder(sounds, category):
 
 
 def safe_name(name):
-    name = _UNSAFE.sub("_", str(name)).strip().strip(".").strip()
-    return name or tr("Recording")
+    return safe_filename(name) or tr("Recording")
 
 
 def unique_path(folder, stem, ext):

@@ -16,6 +16,7 @@ A soundboard for Linux and an alternative to Soundpad. It plays sounds through a
 - Export of the whole list or a single category as `.spl`, with categories, colors, icons and play counts
 - **Backups**: one zip file with the list, categories, settings and all sound files, e.g. to move to another PC
 - Add sounds as files, whole folders or via drag and drop
+- Renaming a sound renames its file too; right-click → *Delete from disk* moves the file to the trash and removes the entry
 - Two audio modes: a virtual microphone **Soundpad_Linux-Mic** (your microphone + sounds), or injecting sounds straight into your existing microphone without creating a new device (experimental)
 - Separate volume for others and for yourself, optional self-monitoring on any output device
 - "Play only for me" to preview sounds
@@ -162,6 +163,12 @@ Silence at the start and end is cut off automatically, so it doesn't matter how 
 
 Recording uses `parec` and `ffmpeg`, which you already need for playback.
 
+## Renaming and deleting
+
+Renaming a sound (F2 or right-click → *Rename*) also renames its file, e.g. `Recording 2026-12-14 20-28-54.mp3` becomes `Monte laughs.mp3`. Characters that aren't allowed in file names (such as `/` or `:`) are replaced with `_` in the file name only. If a file with the new name already exists, only the title changes.
+
+*Remove* (Del) only takes the sound off the list. *Delete from disk* (Shift+Del) also deletes the file: it is moved to the trash, so you can restore it from your file manager. On a second drive the trash lives in a `.Trash-<uid>` folder on that drive, just like in Dolphin or Nautilus. If a file can't be moved to the trash, Soundpad_Linux asks whether to delete it permanently.
+
 ## Categories
 
 - **New category** in the toolbar or right-click the category list
@@ -187,7 +194,7 @@ With the AppImage, use the path to the AppImage instead of `soundpad_linux`, e.g
 
 Right-click a sound → *Copy hotkey command* puts the matching command on your clipboard – including the right path when running as AppImage.
 
-Inside the window: **Enter/double-click** play, **Esc** stop, **F2** rename, **Del** remove, **Ctrl+F** search (Enter in the search box plays the first match), **Ctrl+R** random sound, **Ctrl+Shift+R** recorder.
+Inside the window: **Enter/double-click** play, **Esc** stop, **F2** rename, **Del** remove, **Shift+Del** delete from disk, **Ctrl+F** search (Enter in the search box plays the first match), **Ctrl+R** random sound, **Ctrl+Shift+R** recorder.
 
 ## Updates
 
@@ -263,6 +270,7 @@ src/soundpad_linux/
 ├── ipc.py              controlling a running instance (hotkey commands)
 ├── updater.py          update check and AppImage self-update
 ├── models.py           table model and filter
+├── files.py            renaming sound files and moving them to the trash
 ├── util.py             helpers
 ├── resources/          app icon and category emoji (Twemoji)
 └── ui/

@@ -31,6 +31,7 @@ def decode_ids(mime):
 
 class SoundModel(QAbstractTableModel):
     edited = Signal()
+    renamed = Signal(int, str)
 
     def __init__(self, sounds):
         super().__init__()
@@ -122,7 +123,10 @@ class SoundModel(QAbstractTableModel):
         s = self.sounds[index.row()]
         value = str(value).strip()
         if index.column() == 1 and value:
+            old = s["title"]
             s["title"] = value
+            if value != old:
+                self.renamed.emit(s["id"], old)
         elif index.column() == 2:
             s["category"] = value
         else:

@@ -28,6 +28,7 @@ def app_icon():
 class SoundTable(QTableView):
     playRequested = Signal()
     deleteRequested = Signal()
+    deleteFileRequested = Signal()
 
     def __init__(self):
         super().__init__()
@@ -41,7 +42,10 @@ class SoundTable(QTableView):
                 self.playRequested.emit()
                 return
             if event.key() == Qt.Key_Delete:
-                self.deleteRequested.emit()
+                if event.modifiers() & Qt.ShiftModifier:
+                    self.deleteFileRequested.emit()
+                else:
+                    self.deleteRequested.emit()
                 return
         super().keyPressEvent(event)
 

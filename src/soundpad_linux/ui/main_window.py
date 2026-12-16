@@ -48,6 +48,7 @@ from ..constants import (
     ROUTING_VIRTUAL,
     VIRTUAL_MIC_LABEL,
 )
+from ..files import move_to_trash, rename_file
 from ..i18n import available_languages, tr
 from ..ipc import CommandServer
 from ..models import CATEGORY_COLUMN, FilterProxy, SoundModel
@@ -120,6 +121,7 @@ class MainWindow(QMainWindow):
 
         self.model = SoundModel(self.sounds)
         self.model.edited.connect(self._on_edited)
+        self.model.renamed.connect(self._on_renamed)
         self.proxy = FilterProxy()
         self.proxy.setSourceModel(self.model)
 
@@ -328,6 +330,7 @@ class MainWindow(QMainWindow):
         self.table.doubleClicked.connect(lambda _i: self.play_selected())
         self.table.playRequested.connect(self.play_selected)
         self.table.deleteRequested.connect(self.remove_selected)
+        self.table.deleteFileRequested.connect(self.delete_selected_files)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._sound_context_menu)
         rl.addWidget(self.table)
@@ -1152,6 +1155,80 @@ class MainWindow(QMainWindow):
         self._refresh_categories()
         self._schedule_save()
 
+    def delete_selected_files(self):
+        sel = self._selected_sounds()
+        if not sel:
+            return
+        if len(sel) == 1:
+            text = tr("Delete »{title}« from your disk?", title=sel[0]["title"]) + "\n\n" + sel[0]["path"]
+        else:
+            text = tr("Delete {n} sounds from your disk?", n=len(sel))
+        text += "\n\n" + tr("The files are moved to the trash and the entries are removed from the list.")
+        box = QMessageBox(QMessageBox.Warning, APP_NAME, text, QMessageBox.Yes | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Yes).setText(tr("Delete"))
+        box.setDefaultButton(QMessageBox.Cancel)
+        if box.exec() != QMessageBox.Yes:
+            return
+        playing = self.player.playing_ids()
+        if playing & {s["id"] for s in sel}:
+            self.player.stop_all()
+        removed, untrashable, failed = set(), [], []
+        for s in sel:
+            path = s["path"]
+            if not os.path.lexists(path):
+                removed.add(s["id"])
+            else:
+                try:
+                    move_to_trash(path)
+                    removed.add(s["id"])
+                except OSError:
+                    untrashable.append(s)
+        if untrashable:
+            names = "\n".join(f"• {s['title']}" for s in untrashable[:10])
+            answer = QMessageBox.warning(
+                self, APP_NAME,
+                tr("These files could not be moved to the trash:") + f"\n{names}\n\n"
+                + tr("Delete them permanently? This cannot be undone."),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            for s in untrashable:
+                if answer != QMessageBox.Yes:
+                    failed.append(s)
+                    continue
+                try:
+                    os.remove(s["path"])
+                    removed.add(s["id"])
+                except OSError:
+                    failed.append(s)
+        if removed:
+            self.model.remove_rows([i for i, s in enumerate(self.sounds) if s["id"] in removed])
+            self._refresh_categories()
+            self._schedule_save()
+            self.statusBar().showMessage(tr("{n} sound(s) deleted.", n=len(removed)), 5000)
+        if failed:
+            self.statusBar().showMessage("⚠  " + tr("{n} file(s) were not deleted.", n=len(failed)), 6000)
+
+    def _on_renamed(self, sid, _old_title):
+        s = self._by_id(sid)
+        if s is None:
+            return
+        try:
+            target = rename_file(s["path"], s["title"])
+        except FileExistsError as e:
+            self.statusBar().showMessage(
+                "⚠  " + tr("»{name}« already exists – only the title was changed.", name=Path(str(e)).name), 6000)
+            return
+        except OSError as e:
+            self.statusBar().showMessage(
+                "⚠  " + tr("The file could not be renamed: {error}", error=e.strerror or e), 6000)
+            return
+        if target is None:
+            return
+        s["path"] = str(target)
+        self.model.refresh_missing()
+        self.model.update_row(self.model.row_of(sid))
+        self.statusBar().showMessage(tr("File renamed to »{name}«.", name=target.name), 4000)
+
     def _rename(self, s):
         idx = self.proxy.mapFromSource(self.model.index(self.model.row_of(s["id"]), 1))
         if idx.isValid():
@@ -1209,6 +1286,7 @@ class MainWindow(QMainWindow):
             m.addAction(icon("folder"), tr("Open folder"), lambda: self._open_folder(s))
         m.addSeparator()
         m.addAction(icon("delete"), tr("Remove  (Del)"), self.remove_selected)
+        m.addAction(icon("delete", DANGER), tr("Delete from disk  (Shift+Del)"), self.delete_selected_files)
         m.exec(self.table.viewport().mapToGlobal(pos))
 
     def dragEnterEvent(self, event):
