@@ -102,6 +102,9 @@ class Player(QObject):
         pb.pending += 1
         threading.Thread(target=self._inject_worker, args=(pb, path, source, volume), daemon=True).start()
 
+    # Plays the sound straight into every app that is recording from the chosen microphone,
+    # without touching the microphone itself. pw-cat runs with autoconnect off and --target 0
+    # so PipeWire doesn't route it anywhere, then its ports are linked by hand to the recorders.
     def _inject_worker(self, pb, path, source, volume):
         try:
             in_ports = pwgraph.recorder_ports(pwgraph.dump(), source, INJECT_NODE_PREFIX)

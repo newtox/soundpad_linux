@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlparse
 from .constants import AUDIO_EXT
 from .util import fmt_duration, parse_duration, to_int
 
+# Soundpad's built-in "all sounds" list is not a real category and must not be imported as one.
 ALL_CATEGORY_NAMES = {"all sounds", "alle sounds", "all", "alle"}
 
 
@@ -42,6 +43,7 @@ def read_text_any(path):
     raw = Path(path).read_bytes()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16")
+    # .spl files written on Windows may be UTF-16, UTF-8 with BOM or ANSI (cp1252).
     for enc in ("utf-8-sig", "cp1252"):
         try:
             return raw.decode(enc)
@@ -69,6 +71,7 @@ def parse_spl(file_path):
     try:
         root = ET.fromstring(text)
     except ET.ParseError:
+        # Some exported .spl files are not valid XML, those are read with regexes instead.
         return _parse_spl_regex(text)
 
     parent = {child: p for p in root.iter() for child in p}
@@ -86,6 +89,7 @@ def parse_spl(file_path):
         ]
         ref_ids.extend(refs)
         categories.append((name, refs))
+    # Category entries reference sounds by position; depending on the file this counts from 0 or 1.
     zero_based = bool(ref_ids) and min(ref_ids) == 0
 
     keys = []
@@ -100,6 +104,7 @@ def parse_spl(file_path):
     for name, refs in categories:
         if not name or name.lower() in ALL_CATEGORY_NAMES:
             continue
+        # A category that holds every sound is an "all sounds" list under another name.
         if total and len(set(refs)) >= total:
             continue
         for r in refs:

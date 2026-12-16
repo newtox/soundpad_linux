@@ -66,6 +66,7 @@ def _is_recorder(props):
     media_class = str(props.get("media.class", ""))
     if media_class.startswith(("Stream/Input/Audio", "Stream/Duplex/Audio")):
         return True
+    # JACK clients (e.g. via pipewire-jack) have no media.class but are still recorders.
     return not media_class and props.get("client.api") == "jack"
 
 
@@ -125,6 +126,7 @@ def output_ports(objects, node_name):
     return sorted(result)
 
 
+# Same channel to same channel; mono inputs get every channel, unknown layouts are spread round-robin.
 def plan_links(out_ports, in_ports):
     if not out_ports:
         return []
