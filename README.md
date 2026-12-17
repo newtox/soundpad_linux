@@ -294,11 +294,25 @@ src/soundpad_linux/
 
 The new language shows up under *View → Language* automatically.
 
+## Contributing
+
+Bug reports and ideas are welcome as issues. If you want to change something yourself:
+
+1. Fork the repository
+2. Create a branch: `git checkout -b feature/your-feature`
+3. Commit your changes: `git commit -m 'Add your feature'`
+4. Push the branch: `git push origin feature/your-feature`
+5. Open a pull request
+
+How to run it locally is described under [Development](#development). For bigger changes, please open an issue first so we can talk about it.
+
 ## License
 
 This project is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA)** License.
 
 - **License**: [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+By contributing, you agree that your contributions will be licensed under the same license.
 
 The category emoji are from [Twemoji](https://github.com/jdecked/twemoji) (© Twitter, Inc. and other contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). They are bundled so they show up even when your system has no emoji font Qt can use.
 
