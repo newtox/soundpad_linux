@@ -35,12 +35,14 @@ DEFAULT_SETTINGS = {
 
 
 def _migrate_legacy():
+    """Copies the config from the old name Klangpad over, if there's no config yet."""
     if not CONFIG_FILE.exists() and LEGACY_CONFIG_FILE.exists():
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         shutil.copy2(LEGACY_CONFIG_FILE, CONFIG_FILE)
 
 
 def _normalize_sound(raw):
+    """Fills in what an older config may be missing for a sound. orig is the file it was imported from."""
     return {
         "id": raw.get("id") if isinstance(raw.get("id"), int) else None,
         "title": raw.get("title") or stem_of(raw["path"]),
@@ -53,6 +55,7 @@ def _normalize_sound(raw):
 
 
 def _assign_ids(sounds):
+    """Gives every sound a unique ID. Missing and duplicate IDs get new ones after the highest."""
     seen = set()
     for s in sounds:
         if s["id"] is None or s["id"] in seen:
@@ -67,6 +70,11 @@ def _assign_ids(sounds):
 
 
 def load_config():
+    """Loads the config, or the defaults if it's missing or broken.
+
+    Returns:
+        The settings, the sounds and the category colors and icons.
+    """
     try:
         _migrate_legacy()
         data = json.loads(CONFIG_FILE.read_text("utf-8"))
@@ -93,6 +101,7 @@ def load_settings():
 
 
 def save_config(settings, sounds, categories):
+    """Saves the config. Writes to a temporary file first, so a crash can't leave a half-written config."""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG_FILE.with_suffix(".tmp")
     payload = {"settings": settings, "categories": categories, "sounds": sounds}

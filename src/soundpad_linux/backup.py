@@ -24,11 +24,17 @@ class Cancelled(BackupError):
 
 
 def safe_name(name):
+    """A file name without characters that aren't allowed or could leave the folder."""
     name = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', "_", Path(name).name).strip(" .")
     return name or "sound"
 
 
 def _copy(src, dst, done, total, progress, cancelled):
+    """Copies in chunks, reports progress and stops if cancelled. Returns the new number of bytes done.
+
+    Raises:
+        Cancelled: If cancelled returns True.
+    """
     while True:
         if cancelled is not None and cancelled():
             raise Cancelled("cancelled")
@@ -42,6 +48,25 @@ def _copy(src, dst, done, total, progress, cancelled):
 
 
 def create_backup(path, settings, sounds, categories, progress=None, cancelled=None, icon_dir=None):
+    """Saves all sounds with their files, the categories with their custom icons and the settings
+    in a zip file. Device settings are left out, they differ per computer.
+    The files are stored uncompressed, audio doesn't compress well.
+
+    Args:
+        path: Where to save the backup.
+        settings: The settings.
+        sounds: The sounds.
+        categories: The category colors and icons.
+        progress: Called with the bytes done and the total.
+        cancelled: Returns True when the user cancelled.
+        icon_dir: The folder of the custom icons, replaceable in tests.
+
+    Returns:
+        The number of files saved and the sounds whose files were missing.
+
+    Raises:
+        Cancelled: If the user cancelled.
+    """
     files, missing, entries = {}, [], []
     for s in sounds:
         src = s["path"]
@@ -81,6 +106,11 @@ def create_backup(path, settings, sounds, categories, progress=None, cancelled=N
 
 
 def read_backup(path):
+    """Reads the list of sounds, categories and settings from a backup without extracting the files.
+
+    Raises:
+        BackupError: If it isn't a Soundpad_Linux backup.
+    """
     try:
         with zipfile.ZipFile(path) as z:
             manifest = json.loads(z.read(MANIFEST).decode("utf-8"))
@@ -115,6 +145,9 @@ def read_backup(path):
 
 
 def _target_for(folder, member, size, used):
+    """Where a sound file from the backup goes. Keeps an existing file of the same size,
+    otherwise picks a free name.
+    """
     name = safe_name(member.split("_", 1)[-1])
     stem, suffix = Path(name).stem, Path(name).suffix
     candidate, n = folder / name, 2
@@ -125,6 +158,7 @@ def _target_for(folder, member, size, used):
 
 
 def restore_icons(path, icon_dir=None):
+    """Restores the custom icons from the backup that don't exist yet. Returns how many there were."""
     folder = Path(icon_dir or ICON_DIR)
     restored = 0
     with zipfile.ZipFile(path) as z:
@@ -143,6 +177,21 @@ def restore_icons(path, icon_dir=None):
 
 
 def restore_files(path, backup, folder, progress=None, cancelled=None, icon_dir=None):
+    """Extracts the sound files into the folder and the custom icons into the icon folder.
+    Files that are already there with the same size are kept.
+
+    Args:
+        path: The backup file.
+        backup: The content from read_backup().
+        folder: Where to put the sound files.
+        progress: Called with the bytes done and the total.
+        cancelled: Returns True when the user cancelled.
+        icon_dir: The folder of the custom icons, replaceable in tests.
+
+    Returns:
+        The sounds to add, pointing to the restored files. Sounds whose file wasn't in the backup
+        keep their old path.
+    """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     targets, used, items = {}, set(), []

@@ -7,10 +7,12 @@ TOOLS = ("pw-dump", "pw-link", "pw-cat")
 
 
 def missing_tools():
+    """The PipeWire tools that aren't installed."""
     return [t for t in TOOLS if not shutil.which(t)]
 
 
 def dump():
+    """The PipeWire graph from pw-dump, or an empty list if it can't be read."""
     try:
         r = subprocess.run(["pw-dump"], capture_output=True, text=True, timeout=5)
         return json.loads(r.stdout or "[]")
@@ -34,6 +36,11 @@ def _truthy(value):
 
 
 def index(objects):
+    """Sorts the graph objects into nodes and ports by ID, and the links.
+
+    Returns:
+        The nodes, the ports and the links' info.
+    """
     nodes, ports, links = {}, {}, []
     for obj in objects:
         kind = obj.get("type", "")
@@ -51,6 +58,7 @@ _RIGHT = ("_FR", "_R", "_RIGHT", "_2")
 
 
 def _channel(port_props):
+    """The audio channel of a port, from its properties or its name. MONO if it can't be told."""
     channel = port_props.get("audio.channel")
     if channel:
         return channel
@@ -63,6 +71,7 @@ def _channel(port_props):
 
 
 def _is_recorder(props):
+    """Whether the node is an app stream that records audio."""
     media_class = str(props.get("media.class", ""))
     if media_class.startswith(("Stream/Input/Audio", "Stream/Duplex/Audio")):
         return True
@@ -71,10 +80,22 @@ def _is_recorder(props):
 
 
 def _node_ids(nodes, name):
+    """The IDs of all nodes with this name."""
     return {nid for nid, n in nodes.items() if _props(n).get("node.name") == name}
 
 
 def _recorders(objects, source_name, exclude_prefix=""):
+    """The app ports currently recording from the source, e.g. Discord listening to a microphone.
+    Monitor streams like level meters are left out.
+
+    Args:
+        objects: The graph from dump().
+        source_name: The node name of the source.
+        exclude_prefix: Leave out recorders whose node name starts with this, e.g. our own.
+
+    Returns:
+        The port IDs with the node's properties and the port's channel.
+    """
     nodes, ports, links = index(objects)
     sources = _node_ids(nodes, source_name)
     found = {}
@@ -101,10 +122,12 @@ def _recorders(objects, source_name, exclude_prefix=""):
 
 
 def recorder_ports(objects, source_name, exclude_prefix=""):
+    """The ports recording from the source, as (port ID, channel), see _recorders()."""
     return sorted((pid, channel) for pid, (_p, channel) in _recorders(objects, source_name, exclude_prefix).items())
 
 
 def recorder_apps(objects, source_name, exclude_prefix=""):
+    """The names of the apps recording from the source, see _recorders()."""
     names = {
         p.get("application.name") or p.get("node.description") or p.get("node.name") or "?"
         for p, _channel in _recorders(objects, source_name, exclude_prefix).values()
@@ -113,6 +136,7 @@ def recorder_apps(objects, source_name, exclude_prefix=""):
 
 
 def output_ports(objects, node_name):
+    """The output ports of the node, as (port ID, channel). Monitor ports are left out."""
     nodes, ports, _links = index(objects)
     ids = _node_ids(nodes, node_name)
     result = []
@@ -143,6 +167,9 @@ def plan_links(out_ports, in_ports):
 
 
 def wait_for_output_ports(node_name, timeout=3.0, cancelled=lambda: False):
+    """Waits until the node has output ports, e.g. right after a playback started.
+    Returns them, or an empty list after the timeout or when cancelled.
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not cancelled():
         ports = output_ports(dump(), node_name)
@@ -153,6 +180,7 @@ def wait_for_output_ports(node_name, timeout=3.0, cancelled=lambda: False):
 
 
 def link(out_id, in_id):
+    """Links two ports with pw-link. Errors are ignored, e.g. if the link already exists."""
     try:
         subprocess.run(["pw-link", str(out_id), str(in_id)], capture_output=True, timeout=5)
     except (OSError, subprocess.SubprocessError):

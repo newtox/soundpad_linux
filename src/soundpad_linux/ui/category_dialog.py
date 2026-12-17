@@ -167,6 +167,7 @@ class CategoryDialog(QDialog):
         self._update()
 
     def _swatch(self, color):
+        """A round button for one of the palette colors."""
         b = QPushButton()
         b.setObjectName("swatch")
         b.setCheckable(True)
@@ -177,6 +178,7 @@ class CategoryDialog(QDialog):
         return b
 
     def _pick_custom(self):
+        """Lets the user pick any color. No palette swatch stays selected then."""
         c = QColorDialog.getColor(QColor(self.color), self, tr("Choose color"))
         if c.isValid():
             for b in self.color_group.buttons():
@@ -184,6 +186,7 @@ class CategoryDialog(QDialog):
             self._set_color(c.name())
 
     def _random_color(self):
+        """Picks a random, not too pale color whose hue clearly differs from the current one."""
         current = QColor(self.color).hsvHueF()
         while True:
             hue = random.random()
@@ -196,6 +199,7 @@ class CategoryDialog(QDialog):
         self._set_color(QColor.fromHsvF(hue, random.uniform(0.45, 0.7), random.uniform(0.85, 0.97)).name())
 
     def _random_icon(self):
+        """Picks a random emoji other than the current one and scrolls it into view."""
         choices = [e for e in ICONS if e != self.icon]
         emoji = random.choice(choices)
         self.icon_buttons[emoji].setChecked(True)
@@ -203,12 +207,14 @@ class CategoryDialog(QDialog):
         self._set_icon(emoji)
 
     def _snap_scroll(self, value):
+        """Keeps the icon grid scrolled to whole rows, so no row is cut off."""
         snapped = round(value / ICON_PITCH) * ICON_PITCH
         bar = self.icon_scroll.verticalScrollBar()
         if snapped != value:
             bar.setValue(min(snapped, bar.maximum()))
 
     def _reveal(self, button):
+        """Scrolls the icon grid so the button is visible."""
         bar = self.icon_scroll.verticalScrollBar()
         row = button.y() // ICON_PITCH
         top = bar.value() // ICON_PITCH
@@ -218,6 +224,7 @@ class CategoryDialog(QDialog):
             bar.setValue((row - ICON_ROWS_VISIBLE + 1) * ICON_PITCH)
 
     def showEvent(self, event):
+        """Scrolls the current icon into view when the dialog opens."""
         super().showEvent(event)
         if self.icon in self.icon_buttons:
             self._reveal(self.icon_buttons[self.icon])
@@ -227,6 +234,7 @@ class CategoryDialog(QDialog):
         self._update()
 
     def _update_custom_button(self):
+        """Shows the button for the custom image, if there is one."""
         self.custom_button.setVisible(self.custom_icon is not None)
         if self.custom_icon is not None:
             self.custom_button.setIcon(emoji_icon(self.custom_icon, 22))
@@ -237,6 +245,7 @@ class CategoryDialog(QDialog):
             self._set_icon(self.custom_icon)
 
     def _pick_image(self):
+        """Lets the user pick an image as icon and copies it into the icon folder."""
         patterns = " ".join(f"*{e}" for e in sorted(IMAGE_EXT))
         path, _ = QFileDialog.getOpenFileName(
             self, tr("Choose icon image"), "", f"{tr('Images')} ({patterns});;{tr('All files')} (*)",
@@ -263,6 +272,7 @@ class CategoryDialog(QDialog):
         return self.name_edit.text().strip()
 
     def _update(self):
+        """Updates the preview chip and checks the name. Saving needs a name that no other category has."""
         name = self.name() or tr("Category")
         text_color = contrast_text(QColor(self.color)).name()
         glyph = emoji_pixmap(self.icon, 20)
@@ -283,5 +293,6 @@ class CategoryDialog(QDialog):
         self.ok_button.setEnabled(bool(self.name()) and not duplicate)
 
     def _accept(self):
+        """Only closes with Enter if the name is valid."""
         if self.ok_button.isEnabled():
             self.accept()

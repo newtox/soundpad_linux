@@ -141,6 +141,7 @@ class RecordDialog(QDialog):
         self._update_controls()
 
     def refresh_sources(self):
+        """Reloads the recording sources, e.g. after an app started playing, and keeps the selection."""
         wanted = self.source_combo.currentData() or self.win.settings.get("record_source") or recorder.DEFAULT_MONITOR
         self.source_combo.clear()
         for key, label in recorder.list_sources(self.win.router):
@@ -149,6 +150,7 @@ class RecordDialog(QDialog):
         self.source_combo.setCurrentIndex(max(index, 0))
 
     def refresh_categories(self, wanted=None):
+        """Reloads the category list and selects the given category, or keeps the current one."""
         if wanted is None:
             wanted = self.category_combo.currentData() if self.category_combo.count() else ""
         self.category_combo.blockSignals(True)
@@ -162,10 +164,12 @@ class RecordDialog(QDialog):
         self._apply_category_folder()
 
     def follow_category(self, category):
+        """Selects the category chosen in the main window, unless a recording is running."""
         if self.recording is None and not self.busy:
             self.refresh_categories(category or "")
 
     def _apply_category_folder(self):
+        """Saves into the folder of the category's sounds, if it has one, otherwise the chosen recording folder."""
         if self.recording is not None or self.busy:
             return
         category = self.category_combo.currentData()
@@ -178,9 +182,11 @@ class RecordDialog(QDialog):
             self.folder_edit.setToolTip("")
 
     def new_name(self):
+        """Suggests a file name with the current date and time."""
         self.name_edit.setText(f"{tr('Recording')} {datetime.now():%Y-%m-%d %H-%M-%S}")
 
     def _on_source_selected(self, _index):
+        """Remembers the chosen source. App streams aren't remembered, they're gone after the app stops."""
         key = self.source_combo.currentData() or recorder.DEFAULT_MONITOR
         if not key.startswith(recorder.STREAM_PREFIX):
             self.win._set("record_source", key)
@@ -208,6 +214,7 @@ class RecordDialog(QDialog):
             self.stop()
 
     def start(self):
+        """Starts recording from the selected source and updates the time and level meter every 100 ms."""
         if self.recording is not None or self.busy:
             return
         missing = recorder.missing_tools()
@@ -227,6 +234,11 @@ class RecordDialog(QDialog):
         self.win.statusBar().showMessage("●  " + tr("Recording …"), 3000)
 
     def _job(self):
+        """Collects where and how to save the recording.
+
+        Returns:
+            The folder, format, target path, category (None to not add it to the list) and whether to trim.
+        """
         folder = Path(self.folder_edit.text().strip() or default_folder()).expanduser()
         fmt = self.format_combo.currentData() or "mp3"
         stem = recorder.safe_name(self.name_edit.text())
@@ -235,6 +247,12 @@ class RecordDialog(QDialog):
         return folder, fmt, target, category, self.trim_check.isChecked()
 
     def stop(self, wait=False):
+        """Stops recording and saves it in the background, then adds it to the sound list if wanted.
+        The folder is only remembered if it isn't the category's folder.
+
+        Args:
+            wait: Save in this thread, e.g. when the app is quitting.
+        """
         rec = self.recording
         if rec is None:
             return
@@ -269,6 +287,7 @@ class RecordDialog(QDialog):
             threading.Thread(target=work, daemon=True).start()
 
     def _on_saved(self, path, category):
+        """Adds the saved recording to the sound list if wanted. A NUL character as category means don't add it."""
         self.busy = False
         self.last_saved = path
         if category != "\x00":
@@ -283,6 +302,7 @@ class RecordDialog(QDialog):
         self._update_controls()
 
     def _tick(self):
+        """Updates the time and level meter. Ends the recording if the source went away."""
         rec = self.recording
         if rec is None:
             return
@@ -293,12 +313,14 @@ class RecordDialog(QDialog):
             self.stop()
 
     def _show_status(self, text, error=False):
+        """Shows a message in the dialog. Errors are shown in red and in the main window's status bar too."""
         self.status.setText(("⚠  " if error else "") + text)
         self.status.setStyleSheet(f"color: {DANGER};" if error else "")
         if error:
             self.win.statusBar().showMessage("⚠  " + text, 6000)
 
     def _update_controls(self):
+        """Enables and labels the controls for the current state: idle, recording or saving."""
         recording = self.recording is not None
         if recording:
             self.record_button.setText("■  " + tr("Stop"))
@@ -316,15 +338,18 @@ class RecordDialog(QDialog):
         self.setWindowTitle(("●  " + tr("Recording …")) if recording else tr("Record"))
 
     def showEvent(self, event):
+        """Selects the category of the main window when the dialog is opened again."""
         super().showEvent(event)
         if self.recording is None and not self.busy:
             self.refresh_categories(self.win.proxy.category or "")
 
     def closeEvent(self, event):
+        """Closing the dialog stops and saves a running recording."""
         if self.recording is not None:
             self.stop()
         super().closeEvent(event)
 
     def shutdown(self):
+        """Stops and saves a running recording before the app quits."""
         if self.recording is not None:
             self.stop(wait=True)

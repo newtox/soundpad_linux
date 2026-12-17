@@ -12,18 +12,21 @@ EMOJI_DIR = Path(__file__).resolve().parent.parent / "resources" / "emoji"
 
 
 def emoji_file(emoji):
+    """The bundled SVG for the emoji, or None if there is none. Variation selectors are ignored."""
     name = "-".join(f"{ord(c):x}" for c in emoji if ord(c) != 0xFE0F)
     path = EMOJI_DIR / f"{name}.svg"
     return path if name and path.is_file() else None
 
 
 def _scale():
+    """The pixel ratio to render at, at least 2, so icons stay sharp on scaled screens."""
     app = QApplication.instance()
     screen = app.primaryScreen() if app is not None else None
     return max(2.0, screen.devicePixelRatio() if screen is not None else 1.0)
 
 
 def _fit(w, h, box):
+    """The rectangle that fits w × h into a square box, centered and keeping the aspect ratio."""
     if w <= 0 or h <= 0:
         return QRectF(0, 0, box, box)
     f = box / max(w, h)
@@ -31,6 +34,7 @@ def _fit(w, h, box):
 
 
 def _render(path, size):
+    """Renders an SVG or image file into a square pixmap. None if the file can't be read."""
     scale = _scale()
     box = size * scale
     renderer = image = None
@@ -59,11 +63,15 @@ def _render(path, size):
 
 
 def image_ok(path):
+    """Whether the file can be used as a category icon."""
     return _render(Path(path), 22) is not None
 
 
 @lru_cache(maxsize=256)
 def emoji_pixmap(emoji, size=18):
+    """The pixmap for an emoji or custom icon, cached. A missing custom icon falls back to the default.
+    None if there's no image for the emoji, then it's drawn as text.
+    """
     if is_custom_icon(emoji):
         path = custom_icon_path(emoji)
         px = _render(path, size) if path is not None and path.is_file() else None
@@ -75,11 +83,13 @@ def emoji_pixmap(emoji, size=18):
 
 
 def emoji_icon(emoji, size=18):
+    """The emoji as a QIcon, empty if there's no image for it."""
     px = emoji_pixmap(emoji, size)
     return QIcon(px) if px is not None else QIcon()
 
 
 def draw_emoji(painter, rect, emoji, size=16, color=None):
+    """Draws the emoji centered in the rectangle, as text if there's no image for it."""
     px = emoji_pixmap(emoji, size)
     if px is None:
         if color is not None:

@@ -34,19 +34,30 @@ IMAGE_EXT = frozenset({".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".bmp",
 
 
 def is_custom_icon(icon):
+    """Whether the icon is an image file instead of an emoji."""
     return isinstance(icon, str) and icon.startswith(CUSTOM_PREFIX)
 
 
 def custom_icon_name(icon):
+    """The file name of a custom icon, without any path, or an empty string for emojis."""
     return Path(icon[len(CUSTOM_PREFIX):]).name if is_custom_icon(icon) else ""
 
 
 def custom_icon_path(icon, icon_dir=None):
+    """Where the custom icon's file is stored, or None for emojis."""
     name = custom_icon_name(icon)
     return Path(icon_dir or ICON_DIR) / name if name else None
 
 
 def import_icon(src, icon_dir=None):
+    """Copies an image into the icon folder, named by its hash so the same image is only stored once.
+
+    Returns:
+        The icon value to store, e.g. "file:1a2b3c4d5e6f7a8b.png".
+
+    Raises:
+        ValueError: If it isn't a supported image type.
+    """
     src = Path(src)
     suffix = src.suffix.lower()
     if suffix not in IMAGE_EXT:
@@ -62,6 +73,7 @@ def import_icon(src, icon_dir=None):
 
 
 def default_color(name):
+    """A color from the palette that always stays the same for the same category name."""
     return PALETTE[zlib.crc32(name.encode("utf-8")) % len(PALETTE)]
 
 
@@ -76,10 +88,12 @@ class Categories:
         return (self.data.get(name) or {}).get("icon") or DEFAULT_ICON
 
     def names(self, sounds):
+        """All category names, from the sounds and the saved categories, sorted."""
         used = {s["category"] for s in sounds if s["category"]}
         return sorted(used | set(self.data), key=str.lower)
 
     def set(self, name, color=None, icon=None):
+        """Saves the category's color and icon. Values that aren't given stay as they are."""
         entry = self.data.setdefault(name, {})
         if color:
             entry["color"] = color
@@ -87,6 +101,7 @@ class Categories:
             entry["icon"] = icon
 
     def rename(self, old, new, sounds):
+        """Renames the category and moves its sounds over."""
         if old == new:
             return
         entry = self.data.pop(old, None)
@@ -97,6 +112,7 @@ class Categories:
                 s["category"] = new
 
     def delete(self, name, sounds):
+        """Deletes the category. Its sounds stay, without a category."""
         self.data.pop(name, None)
         for s in sounds:
             if s["category"] == name:

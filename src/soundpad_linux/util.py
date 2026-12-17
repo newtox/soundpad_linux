@@ -1,4 +1,5 @@
 def fmt_duration(seconds):
+    """Formats seconds as m:ss, or h:mm:ss from one hour on. Empty for None."""
     if seconds is None:
         return ""
     seconds = max(0, int(round(seconds)))
@@ -8,6 +9,7 @@ def fmt_duration(seconds):
 
 
 def parse_duration(text):
+    """Reads a duration like 1:23 or 0:01:23,5 in seconds. None if it's missing or 0."""
     if not text:
         return None
     try:

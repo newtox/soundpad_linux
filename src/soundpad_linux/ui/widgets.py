@@ -17,6 +17,7 @@ ICON_PATH = Path(__file__).resolve().parent.parent / "resources" / "icon.png"
 
 
 def app_icon():
+    """The app icon: the bundled one, else the icon theme's, else a generic speaker."""
     if ICON_PATH.is_file():
         return QIcon(str(ICON_PATH))
     icon = QIcon.fromTheme("soundpad_linux")
@@ -37,6 +38,9 @@ class SoundTable(QTableView):
         self.setDefaultDropAction(Qt.MoveAction)
 
     def keyPressEvent(self, event):
+        """Enter plays the selection, Delete removes it from the list and Shift+Delete also deletes the files.
+        While editing a cell the keys work as usual.
+        """
         if self.state() != QAbstractItemView.EditingState:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self.playRequested.emit()
@@ -61,6 +65,7 @@ class CategoryList(QListWidget):
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
 
     def _target(self, event):
+        """The category under the mouse that sounds can be dropped on. "All" isn't one."""
         item = self.itemAt(event.position().toPoint())
         if item is None or item.data(VALUE_ROLE) == ALL:
             return None
@@ -73,6 +78,7 @@ class CategoryList(QListWidget):
             event.ignore()
 
     def dragMoveEvent(self, event):
+        """Highlights the category under the mouse while sounds are dragged over it."""
         item = self._target(event) if event.mimeData().hasFormat(SOUND_IDS_MIME) else None
         if item is None:
             event.ignore()
@@ -81,6 +87,7 @@ class CategoryList(QListWidget):
         event.acceptProposedAction()
 
     def dropEvent(self, event):
+        """Reports the dropped sounds and the category they were dropped on."""
         item = self._target(event) if event.mimeData().hasFormat(SOUND_IDS_MIME) else None
         if item is None:
             event.ignore()

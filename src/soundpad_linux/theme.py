@@ -104,11 +104,13 @@ _original = {}
 
 
 def _rgba(hex_color, alpha):
+    """Turns a hex color into a CSS rgba() value with the given alpha (0–255)."""
     c = QColor(hex_color)
     return f"rgba({c.red()}, {c.green()}, {c.blue()}, {alpha})"
 
 
 def _palette(colors):
+    """Builds the Qt palette for the theme's colors, with muted text for disabled widgets."""
     p = QPalette()
     roles = {
         QPalette.Window: colors["window"],
@@ -134,10 +136,12 @@ def _palette(colors):
 
 
 def colors_for(name):
+    """The colors of the theme, or None for the system theme."""
     return THEMES.get(name)
 
 
 def apply_theme(name):
+    """Applies a theme to the whole app. Unknown names, like "system", restore the original Qt style and palette."""
     app = QApplication.instance()
     if not _original:
         _original["style"] = app.style().name()

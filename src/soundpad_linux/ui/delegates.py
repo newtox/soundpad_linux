@@ -7,11 +7,13 @@ from .widgets import COLOR_ROLE, COUNT_ROLE, ICON_ROLE
 
 
 def contrast_text(color):
+    """Dark or white text, whichever is easier to read on the color."""
     luminance = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()
     return QColor("#15151c") if luminance > 150 else QColor("#ffffff")
 
 
 def _draw_base(option, index, painter, delegate):
+    """Draws the cell's background and selection without its text."""
     opt = QStyleOptionViewItem(option)
     delegate.initStyleOption(opt, index)
     opt.text = ""
@@ -25,6 +27,7 @@ class CategoryChipDelegate(QStyledItemDelegate):
         self.categories = categories
 
     def paint(self, painter, option, index):
+        """Draws the category as a colored chip with its icon. Emojis without an image are drawn as text."""
         name = index.data(Qt.DisplayRole)
         if not name:
             super().paint(painter, option, index)
@@ -60,6 +63,7 @@ class CategoryListDelegate(QStyledItemDelegate):
         return QSize(160, max(38, option.fontMetrics.height() + 18))
 
     def paint(self, painter, option, index):
+        """Draws a category in the side list: highlight, colored icon badge, name and a pill with the sound count."""
         pal = option.palette
         color = QColor(index.data(COLOR_ROLE) or pal.highlight().color())
         icon = index.data(ICON_ROLE) or ""

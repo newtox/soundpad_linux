@@ -14,6 +14,7 @@ class AudioRouter:
 
     @staticmethod
     def pactl(*args):
+        """Runs pactl and returns the result. Errors starting it are returned as a failed result instead of raised."""
         try:
             return subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=5)
         except (OSError, subprocess.SubprocessError) as e:
@@ -24,6 +25,7 @@ class AudioRouter:
         return shutil.which("pactl") is not None
 
     def cleanup_stale(self):
+        """Removes our modules left over from a crash or a previous run."""
         r = self.pactl("list", "modules", "short")
         for line in r.stdout.splitlines():
             parts = line.split("\t")
@@ -31,12 +33,21 @@ class AudioRouter:
                 self.pactl("unload-module", parts[0])
 
     def _load(self, role, *args):
+        """Loads a PulseAudio module and remembers its index under the role, to unload it later.
+
+        Raises:
+            RuntimeError: If it can't be loaded.
+        """
         r = self.pactl("load-module", *args)
         if r.returncode != 0 or not r.stdout.strip():
             raise RuntimeError(r.stderr.strip() or tr("{module} could not be loaded", module=args[0]))
         self.modules[role] = r.stdout.strip().splitlines()[-1]
 
     def setup(self):
+        """Creates the virtual microphone: a null sink everything is mixed into,
+        and a source on its monitor that apps can pick as microphone.
+        Returns whether it worked. The error is kept in self.error.
+        """
         self.ready = False
         if not self.available():
             self.error = tr("pactl not found – please install 'pulseaudio-utils'.")
@@ -62,6 +73,9 @@ class AudioRouter:
         return True
 
     def set_mic(self, source):
+        """Loops the real microphone into the mix, so others hear you and the sounds.
+        Without a source the loop is only removed. Returns False if the loop couldn't be created.
+        """
         if "loop" in self.modules:
             self.pactl("unload-module", self.modules.pop("loop"))
         if not self.ready or not source:
@@ -77,6 +91,7 @@ class AudioRouter:
             return False
 
     def teardown(self):
+        """Removes the loop, the virtual microphone and the mix sink."""
         for role in ("loop", "source", "sink"):
             idx = self.modules.pop(role, None)
             if idx:
@@ -85,6 +100,9 @@ class AudioRouter:
         self.ready = False
 
     def list_devices(self, kind):
+        """The sinks or sources as (name, description), without our own devices.
+        Falls back to the short list if pactl can't output JSON.
+        """
         own = {MIX_SINK, f"{MIX_SINK}.monitor", VIRTUAL_MIC}
         result = []
         r = self.pactl("-f", "json", "list", kind)
@@ -102,5 +120,6 @@ class AudioRouter:
         return result
 
     def default_source(self):
+        """The default microphone, or None if it's our own virtual microphone."""
         name = self.pactl("get-default-source").stdout.strip()
         return name if name and name != VIRTUAL_MIC else None

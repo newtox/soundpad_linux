@@ -10,6 +10,7 @@ SERVER_NAME = f"{APP_ID}-{getattr(os, 'getuid', lambda: 0)()}"
 
 
 def send_command(cmd, timeout_ms=500):
+    """Sends a command to the running instance. Returns False if none is running."""
     sock = QLocalSocket()
     sock.connectToServer(SERVER_NAME)
     if not sock.waitForConnected(timeout_ms):
@@ -42,6 +43,9 @@ class CommandServer(QObject):
             sock.disconnected.connect(sock.deleteLater)
 
     def _read(self, sock, buf):
+        """Collects the incoming data and reports each complete line as a command.
+        Lines that aren't a JSON object are ignored.
+        """
         buf.extend(bytes(sock.readAll()))
         while b"\n" in buf:
             line, _, rest = bytes(buf).partition(b"\n")

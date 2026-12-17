@@ -81,11 +81,15 @@ REPO_URL = "https://github.com/newtox/soundpad_linux"
 
 
 def audio_filter():
+    """The file dialog filter for all supported audio formats."""
     patterns = " ".join(f"*{e}" for e in sorted(AUDIO_EXT))
     return f"{tr('Audio files')} ({patterns});;{tr('All files')} (*)"
 
 
 def cli_command():
+    """The command that controls this Soundpad_Linux from a terminal or hotkey:
+    the AppImage, the installed program or Python with the module.
+    """
     appimage = os.environ.get("APPIMAGE")
     if appimage:
         return f'"{appimage}"' if " " in appimage else appimage
@@ -146,10 +150,12 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(8000, lambda: self.updater.check_now(manual=False))
 
     def _mark(self, target, name):
+        """Remembers which icon the widget or action gets, so it can be redrawn when the theme changes."""
         self.icon_targets.append((target, name))
         return target
 
     def apply_icons(self):
+        """Redraws all icons in the current theme's colors."""
         for target, name in self.icon_targets:
             if isinstance(target, QLabel):
                 target.setPixmap(pixmap(name, size=16))
@@ -159,6 +165,7 @@ class MainWindow(QMainWindow):
             self.tray.setIcon(app_icon())
 
     def _icon_label(self, name, text):
+        """A label with an icon in front of it."""
         box = QWidget()
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
@@ -171,6 +178,7 @@ class MainWindow(QMainWindow):
         return box
 
     def _action(self, text, slot, shortcut=None, menu=None, icon_name=None):
+        """Creates a menu or toolbar action with an optional shortcut and icon, and adds it to the menu if given."""
         a = QAction(text, self)
         if icon_name:
             self._mark(a, icon_name)
@@ -438,6 +446,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence.Find, self, activated=lambda: (self.search.setFocus(), self.search.selectAll()))
 
     def set_theme(self, name):
+        """Applies and saves the theme and repaints what isn't styled by the stylesheet."""
         self._set("theme", name)
         apply_theme(name)
         self.apply_icons()
@@ -446,6 +455,7 @@ class MainWindow(QMainWindow):
         self.table.viewport().update()
 
     def set_language(self, code):
+        """Saves the language and offers to restart, because it only applies at startup."""
         if code == self.settings["language"]:
             return
         self._set("language", code)
@@ -471,6 +481,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("Menu entry removed."), 5000)
 
     def _offer_app_menu(self):
+        """Asks once whether to add the AppImage to the application menu, if it isn't there yet."""
         appimage = os.environ.get("APPIMAGE")
         if not appimage or self.settings.get("menu_entry_asked") or desktop_entry.is_installed(appimage):
             return
@@ -482,11 +493,13 @@ class MainWindow(QMainWindow):
             self.add_to_app_menu()
 
     def show_location(self):
+        """Shows the AppImage or install folder in the file manager, or its path if that doesn't work."""
         path = install_path()
         if not reveal(path):
             QMessageBox.information(self, APP_NAME, str(path))
 
     def restart_app(self):
+        """Cleans up and starts the app again in this process."""
         self.quitting = True
         self.cleanup()
         os.execv(sys.executable, [sys.executable, "-m", "soundpad_linux"])
@@ -501,6 +514,12 @@ class MainWindow(QMainWindow):
         )
 
     def handle_command(self, cmd):
+        """Runs a command from the command line or a second instance: play by number or title,
+        random, stop, record or show the window. A newer instance asking to show makes this one quit.
+
+        Args:
+            cmd: The command with its "cmd" key and its arguments, see app.command_from_args().
+        """
         c = cmd.get("cmd")
         if c == "play":
             s = self._by_id(cmd.get("id"))
@@ -526,6 +545,9 @@ class MainWindow(QMainWindow):
                 self._show_window()
 
     def _init_audio(self):
+        """Warns about missing programs, fills the device lists, picks a microphone on the first start
+        and sets up the routing.
+        """
         missing = Player.missing_tools()
         if missing:
             QMessageBox.warning(
@@ -542,9 +564,13 @@ class MainWindow(QMainWindow):
         self._apply_routing()
 
     def _injecting(self):
+        """Whether sounds are injected into the apps recording from the microphone, instead of the virtual mic."""
         return self.settings["routing"] == ROUTING_INJECT
 
     def _apply_routing(self):
+        """Sets up the audio for the current mode: the virtual microphone with the real one mixed in,
+        or nothing for inject mode, which links each playback by itself.
+        """
         self.router.error = ""
         if self._injecting():
             self.router.teardown()
@@ -560,12 +586,16 @@ class MainWindow(QMainWindow):
         self._apply_routing()
 
     def _auto_mic(self):
+        """The microphone to pick on the first start: EasyEffects' output if it exists, otherwise the default."""
         names = [self.mic_combo.itemData(i) for i in range(self.mic_combo.count())]
         if EASYEFFECTS_SOURCE in names:
             return EASYEFFECTS_SOURCE
         return self.router.default_source() or ""
 
     def _fill_devices(self):
+        """Fills the microphone and output lists. EasyEffects comes first, monitors last.
+        A saved device that isn't connected stays in the list, marked as such.
+        """
         has_pactl = self.router.available()
 
         mic = self.settings["mic"]
@@ -595,12 +625,14 @@ class MainWindow(QMainWindow):
         self.refresh_button.setStyleSheet("")
 
     def _flash_refresh_button(self, ok):
+        """Shows briefly on the reconnect button whether it worked."""
         color = "#2fb67c" if ok else DANGER
         self.refresh_button.setText(("✔  " + tr("Connected")) if ok else ("⚠  " + tr("Failed")))
         self.refresh_button.setStyleSheet(f"QPushButton {{ border-color: {color}; color: {color}; font-weight: 700; }}")
         QTimer.singleShot(2500, self._reset_refresh_button)
 
     def _reconnect_audio(self):
+        """Reloads the devices, sets up the routing again and shows the result."""
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             self._fill_devices()
@@ -612,6 +644,11 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(("✔  " if ok else "⚠  ") + message, 8000)
 
     def _reconnect_summary(self):
+        """Whether the audio works after reconnecting, and a message saying what's connected.
+
+        Returns:
+            Whether it worked, and the message.
+        """
         mic = self.settings["mic"]
         mic_text = self.mic_combo.currentText()
         if self._injecting():
@@ -632,6 +669,7 @@ class MainWindow(QMainWindow):
         )
 
     def _set_status(self, text, error=False):
+        """Shows a line under the audio settings, in red for errors."""
         self.audio_status.setText(("⚠  " if error else "✔  ") + text)
         colors = colors_for(self.settings["theme"])
         if error:
@@ -640,6 +678,7 @@ class MainWindow(QMainWindow):
             self.audio_status.setStyleSheet(f"color: {colors['muted']};" if colors else "")
 
     def _update_audio_status(self):
+        """Shows how the sounds reach others right now, or what's missing for it."""
         if self._injecting():
             missing = pwgraph.missing_tools()
             if missing:
@@ -681,23 +720,28 @@ class MainWindow(QMainWindow):
         self._set("monitor_enabled", value)
 
     def _set(self, key, value):
+        """Changes a setting and saves soon."""
         self.settings[key] = value
         self._schedule_save()
 
     def _schedule_save(self):
+        """Saves after a short delay, so many changes in a row are written once."""
         self.save_timer.start()
 
     def _save_now(self):
+        """Saves right away and shows an error in the status bar if it fails."""
         try:
             save_config(self.settings, self.sounds, self.categories.data)
         except OSError as e:
             self.statusBar().showMessage(tr("Saving failed: {error}", error=e), 5000)
 
     def _on_edited(self):
+        """A title or category was edited in the table: updates the category list and saves."""
         self._refresh_categories()
         self._schedule_save()
 
     def _by_id(self, sid):
+        """The sound with this ID, or None. The ID may come as text from the command line."""
         try:
             sid = int(sid)
         except (TypeError, ValueError):
@@ -705,16 +749,19 @@ class MainWindow(QMainWindow):
         return next((s for s in self.sounds if s["id"] == sid), None)
 
     def _selected_sounds(self):
+        """The selected sounds, in list order."""
         rows = sorted({self.proxy.mapToSource(i).row() for i in self.table.selectionModel().selectedRows()})
         return [self.sounds[r] for r in rows]
 
     def _visible_sounds(self):
+        """The sounds the filter shows, in the displayed order."""
         return [
             self.sounds[self.proxy.mapToSource(self.proxy.index(r, 0)).row()]
             for r in range(self.proxy.rowCount())
         ]
 
     def _probe_unknown(self, sounds=None):
+        """Reads the length of the sounds that don't have one yet, in the background."""
         sounds = self.sounds if sounds is None else sounds
         self.prober.run(
             (s["id"], s["path"])
@@ -723,6 +770,13 @@ class MainWindow(QMainWindow):
         )
 
     def play(self, sound, only_self=False):
+        """Plays the sound for others, through the virtual microphone or injected,
+        and for yourself if listening is on, then counts the play.
+
+        Args:
+            sound: The sound.
+            only_self: Only play it for yourself, at least at 60 % if your own volume is 0.
+        """
         if not os.path.isfile(sound["path"]):
             self.statusBar().showMessage(tr("File not found: {path}", path=sound["path"]), 5000)
             return
@@ -748,6 +802,7 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def play_selected(self):
+        """Plays the first selected sound, or the one with the focus."""
         sel = self._selected_sounds()
         if not sel and self.table.currentIndex().isValid():
             sel = [self.sounds[self.proxy.mapToSource(self.table.currentIndex()).row()]]
@@ -755,17 +810,20 @@ class MainWindow(QMainWindow):
             self.play(sel[0])
 
     def _play_first_visible(self):
+        """Plays the first sound the filter shows, e.g. when pressing Enter in the search."""
         visible = self._visible_sounds()
         if visible:
             self.table.selectRow(0)
             self.play(visible[0])
 
     def play_random(self):
+        """Plays a random sound from the ones the filter shows, skipping missing files."""
         pool = [s for s in self._visible_sounds() if s["id"] not in self.model.missing]
         if pool:
             self.play(random.choice(pool))
 
     def _on_player_changed(self):
+        """Updates the bold rows and the progress bar for the newest playing sound."""
         self.model.set_playing(self.player.playing_ids())
         if not self.player.active:
             self.progress.setRange(0, 100)
@@ -786,6 +844,7 @@ class MainWindow(QMainWindow):
             self.progress.setFormat(f"♪  {pb.title}{extra}")
 
     def _on_probed(self, sid, duration):
+        """Saves the length read for a sound, and gives it to the playback if it's playing."""
         s = self._by_id(sid)
         if not s:
             return
@@ -797,11 +856,15 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def _current_category(self):
+        """The selected category, None for all sounds."""
         item = self.cat_list.currentItem()
         value = item.data(VALUE_ROLE) if item else ALL
         return None if value == ALL else value
 
     def _refresh_categories(self):
+        """Rebuilds the category list with the counts: all sounds, uncategorized if there are
+        any, then the categories. Keeps the selection.
+        """
         current = self.proxy.category
         names = self.categories.names(self.sounds)
         counts = {}
@@ -833,12 +896,14 @@ class MainWindow(QMainWindow):
         self.table.viewport().update()
 
     def _on_category_changed(self, item, _previous):
+        """Filters the sounds by the selected category, and suggests it in the record dialog."""
         if item is not None:
             self.proxy.set_category(self._current_category())
             if self.record_dialog is not None:
                 self.record_dialog.follow_category(self.proxy.category)
 
     def _assign_category(self, sounds, category):
+        """Moves the sounds to the category, "" for none."""
         for s in sounds:
             s["category"] = category
             self.model.update_row(self.model.row_of(s["id"]))
@@ -846,6 +911,7 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def _on_sounds_dropped(self, ids, category):
+        """Moves the sounds dropped on a category there."""
         id_set = set(ids)
         moved = [s for s in self.sounds if s["id"] in id_set]
         self._assign_category(moved, category)
@@ -853,6 +919,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("{n} sound(s) moved to »{category}«.", n=len(moved), category=label), 4000)
 
     def new_category(self, assign_to=None):
+        """Creates a category with the dialog and moves the given sounds into it.
+        Returns the new name, or None if cancelled.
+        """
         dlg = CategoryDialog(self, self.categories.names(self.sounds))
         if dlg.exec() != CategoryDialog.Accepted:
             return None
@@ -866,6 +935,7 @@ class MainWindow(QMainWindow):
         return name
 
     def edit_category(self, name):
+        """Edits the category's name, color and icon. A new name is applied to its sounds."""
         if not name or name == ALL:
             return
         dlg = CategoryDialog(
@@ -883,6 +953,7 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def delete_category(self, name):
+        """Deletes the category after asking. Its sounds stay, without a category."""
         if not name or name == ALL:
             return
         answer = QMessageBox.question(
@@ -899,6 +970,7 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def _category_context_menu(self, pos):
+        """Right-click menu for categories: edit, export and delete, and new category."""
         item = self.cat_list.itemAt(pos)
         value = item.data(VALUE_ROLE) if item else None
         m = QMenu(self)
@@ -911,6 +983,7 @@ class MainWindow(QMainWindow):
         m.exec(self.cat_list.viewport().mapToGlobal(pos))
 
     def _make_sounds(self, items):
+        """Turns new items into sounds with IDs. Files that are already in the list are skipped."""
         existing = {s["path"] for s in self.sounds}
         next_id = max((s["id"] for s in self.sounds), default=0) + 1
         result = []
@@ -924,6 +997,9 @@ class MainWindow(QMainWindow):
         return result
 
     def add_paths(self, paths):
+        """Adds audio files and folders (searched recursively) and imports .spl lists.
+        New sounds go into the selected category.
+        """
         files = []
         for p in map(Path, paths):
             if p.is_dir():
@@ -948,6 +1024,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("{n} sound(s) added.", n=len(new)), 4000)
 
     def add_recording(self, path, title, category):
+        """Adds a saved recording to the list, in the given category."""
         new = self._make_sounds([{"title": title, "path": str(Path(path).resolve()), "category": category}])
         if not new:
             return
@@ -957,6 +1034,7 @@ class MainWindow(QMainWindow):
         self._probe_unknown(new)
 
     def recorder(self):
+        """The record dialog, created the first time it's needed."""
         if self.record_dialog is None:
             self.record_dialog = RecordDialog(self)
         return self.record_dialog
@@ -968,6 +1046,7 @@ class MainWindow(QMainWindow):
         dialog.activateWindow()
 
     def toggle_recording(self):
+        """Starts or stops recording, e.g. from a hotkey, and opens the record dialog."""
         dialog = self.recorder()
         if not dialog.isVisible():
             dialog.show()
@@ -995,6 +1074,7 @@ class MainWindow(QMainWindow):
             self.import_spl(path)
 
     def export_spl_dialog(self, category=None):
+        """Exports all sounds, or one category, as a Soundpad .spl list."""
         sounds = [s for s in self.sounds if category is None or s["category"] == category]
         if not sounds:
             QMessageBox.information(self, APP_NAME, tr("There are no sounds to export."))
@@ -1017,6 +1097,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("{n} sounds exported to {file}", n=len(sounds), file=Path(path).name), 6000)
 
     def _resolve_with_dialog(self, sounds, title):
+        """Asks for a folder and finds the missing files there, see spl.resolve_missing().
+        Returns how many were found, or None if cancelled.
+        """
         folder = QFileDialog.getExistingDirectory(self, title, self.settings["last_dir"])
         if not folder:
             return None
@@ -1028,6 +1111,11 @@ class MainWindow(QMainWindow):
             QApplication.restoreOverrideCursor()
 
     def _ask_import_mode(self):
+        """Asks whether imported sounds are added to the list or replace it.
+
+        Returns:
+            "append", "replace" or None if cancelled. "append" without asking if the list is empty.
+        """
         if not self.sounds:
             return "append"
         box = QMessageBox(self)
@@ -1044,6 +1132,14 @@ class MainWindow(QMainWindow):
         return None
 
     def apply_backup(self, items, data, mode):
+        """Adds or replaces the sounds and categories from a restored backup.
+        When replacing, the backup's settings are applied too, which needs a restart.
+
+        Args:
+            items: The sounds from backup.restore_files().
+            data: The backup's content from backup.read_backup().
+            mode: "append" or "replace".
+        """
         if mode == "replace":
             self.player.stop_all()
             self.sounds.clear()
@@ -1071,6 +1167,9 @@ class MainWindow(QMainWindow):
         self.restart_app()
 
     def import_spl(self, path):
+        """Imports a Soundpad .spl list. If files don't exist here, e.g. Windows paths, asks for
+        the folder to look for them in. Category colors and icons are taken over for new categories.
+        """
         try:
             items = parse_spl(path)
         except OSError as e:
@@ -1126,6 +1225,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, tr("Soundpad import"), text)
 
     def find_missing_dialog(self):
+        """Searches a folder for the files that are missing and reports how many were found."""
         if not self.model.missing:
             QMessageBox.information(self, APP_NAME, tr("All sound files are present."))
             return
@@ -1140,6 +1240,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, APP_NAME, text)
 
     def remove_selected(self):
+        """Removes the selected sounds from the list after asking. The files stay."""
         sel = self._selected_sounds()
         if not sel:
             return
@@ -1156,6 +1257,9 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def delete_selected_files(self):
+        """Moves the selected sound files to the trash and removes them from the list.
+        Files that can't go to the trash are deleted permanently, but only after asking again.
+        """
         sel = self._selected_sounds()
         if not sel:
             return
@@ -1209,6 +1313,9 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("⚠  " + tr("{n} file(s) were not deleted.", n=len(failed)), 6000)
 
     def _on_renamed(self, sid, _old_title):
+        """Renames the file to the new title. If that name is taken or renaming fails,
+        only the title changes.
+        """
         s = self._by_id(sid)
         if s is None:
             return
@@ -1230,11 +1337,13 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("File renamed to »{name}«.", name=target.name), 4000)
 
     def _rename(self, s):
+        """Starts editing the sound's title in the table."""
         idx = self.proxy.mapFromSource(self.model.index(self.model.row_of(s["id"]), 1))
         if idx.isValid():
             self.table.edit(idx)
 
     def _relink(self, s):
+        """Lets the user pick another file for the sound, e.g. after it was moved."""
         path, _ = QFileDialog.getOpenFileName(
             self, tr("Choose file for »{title}«", title=s["title"]), self.settings["last_dir"], audio_filter()
         )
@@ -1248,16 +1357,19 @@ class MainWindow(QMainWindow):
         self._schedule_save()
 
     def _copy_command(self, s):
+        """Copies the command that plays this sound, for setting up a hotkey."""
         cmd = f"{cli_command()} --play {s['id']}"
         QGuiApplication.clipboard().setText(cmd)
         self.statusBar().showMessage(tr("Copied: {cmd}", cmd=cmd), 6000)
 
     def _open_folder(self, s):
+        """Shows the sound file in the file manager, or its folder if the file is gone."""
         path = Path(s["path"])
         if path.exists() or path.parent.is_dir():
             reveal(path if path.exists() else path.parent)
 
     def _category_submenu(self, parent, sel):
+        """The "Move to category" submenu for the selected sounds."""
         sub = parent.addMenu(icon("tag"), tr("Move to category"))
         for name in self.categories.names(self.sounds):
             sub.addAction(emoji_icon(self.categories.icon(name)), name,
@@ -1268,6 +1380,7 @@ class MainWindow(QMainWindow):
         sub.addAction(icon("add"), tr("New category …"), lambda: self.new_category(assign_to=sel))
 
     def _sound_context_menu(self, pos):
+        """Right-click menu for sounds. Some entries only work on a single sound."""
         sel = self._selected_sounds()
         if not sel:
             return
@@ -1294,24 +1407,28 @@ class MainWindow(QMainWindow):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
+        """Adds audio files, folders and .spl lists dropped on the window."""
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
             self.add_paths(paths)
             event.acceptProposedAction()
 
     def _show_window(self):
+        """Brings the window to the front, also from the tray, and shows a pending update."""
         self.showNormal()
         self.raise_()
         self.activateWindow()
         self.updater.show_pending()
 
     def _toggle_window(self):
+        """Hides the window if it's visible, otherwise shows it."""
         if self.isVisible() and not self.isMinimized():
             self.hide()
         else:
             self._show_window()
 
     def closeEvent(self, event):
+        """Closing hides the window to the tray if that's enabled, otherwise the app quits."""
         if not self.quitting and self.tray and self.settings["tray"]:
             self.hide()
             event.ignore()
@@ -1326,6 +1443,7 @@ class MainWindow(QMainWindow):
         QApplication.quit()
 
     def cleanup(self):
+        """Stops recording and playback, removes the virtual microphone and saves. Runs only once."""
         if self.cleaned_up:
             return
         self.cleaned_up = True

@@ -31,6 +31,7 @@ def build_parser():
 
 
 def command_from_args(args):
+    """The command for the running instance from the arguments, or None to start the GUI."""
     if args.play is not None:
         return {"cmd": "play", "id": args.play}
     if args.play_title:
@@ -45,6 +46,7 @@ def command_from_args(args):
 
 
 def run_remote(cmd):
+    """Sends the command to the running instance. Returns 1 if none is running."""
     _app = QCoreApplication(sys.argv)
     if send_command(cmd):
         return 0
@@ -53,6 +55,9 @@ def run_remote(cmd):
 
 
 def wait_for_handover(seconds=2.5):
+    """Waits until the running instance has quit, e.g. because this one is newer.
+    Returns False if it's still running after the timeout.
+    """
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         time.sleep(0.25)
@@ -65,6 +70,9 @@ def wait_for_handover(seconds=2.5):
 
 
 def run_gui():
+    """Starts the window, unless an instance is already running. That one is shown instead,
+    or quits if this is a newer version. After an update the new AppImage is started in place of this one.
+    """
     from .ui import MainWindow
 
     app = QApplication(sys.argv)

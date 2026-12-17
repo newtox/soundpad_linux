@@ -15,6 +15,7 @@ CHANNELS = "2"
 
 
 def probe_duration(path):
+    """The length of the audio file in seconds with ffprobe, or None if it can't be read."""
     if not shutil.which("ffprobe"):
         return None
     try:
@@ -28,6 +29,7 @@ def probe_duration(path):
 
 
 def _kill(procs):
+    """Kills the processes that are still running and waits shortly for them."""
     for p in procs:
         if p.poll() is None:
             try:
@@ -42,6 +44,7 @@ def _kill(procs):
 
 
 def _decoder(path, volume):
+    """Starts ffmpeg to decode the file at the given volume to raw 48 kHz stereo on stdout."""
     return subprocess.Popen(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", path,
          "-af", f"volume={volume:.3f}", "-f", "s16le", "-ac", CHANNELS, "-ar", SAMPLE_RATE, "-"],
@@ -50,6 +53,9 @@ def _decoder(path, volume):
 
 
 def _pipe(path, volume, command):
+    """Decodes the file and pipes it into the given player command.
+    Returns both processes.
+    """
     dec = _decoder(path, volume)
     out = subprocess.Popen(
         command, stdin=dec.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
@@ -69,9 +75,11 @@ class Playback:
         self.started = time.monotonic()
 
     def done(self):
+        """Whether the playback has finished: nothing pending and all processes ended."""
         return self.pending == 0 and all(p.poll() is not None for p in self.procs)
 
     def kill(self):
+        """Stops the playback, also one that is still being set up."""
         self.cancelled = True
         _kill(list(self.procs))
 
@@ -93,12 +101,16 @@ class Player(QObject):
         return [t for t in ("ffmpeg", "pacat") if not shutil.which(t)]
 
     def _play_to_sink(self, pb, path, device, volume):
+        """Plays the file on a sink with pacat."""
         pb.procs += _pipe(path, volume, [
             "pacat", "--playback", "--format=s16le", f"--rate={SAMPLE_RATE}", f"--channels={CHANNELS}",
             f"--device={device}", f"--client-name={APP_NAME}", f"--stream-name={pb.title}", "--latency-msec=40",
         ])
 
     def _play_injected(self, pb, path, source, volume):
+        """Plays the file into the apps recording from the source, in a background thread,
+        see _inject_worker().
+        """
         pb.pending += 1
         threading.Thread(target=self._inject_worker, args=(pb, path, source, volume), daemon=True).start()
 
@@ -132,6 +144,17 @@ class Player(QObject):
             pb.pending -= 1
 
     def play(self, sound, targets, overlap):
+        """Plays a sound on all targets with a volume above 0. Stops other sounds first unless they may overlap.
+
+        Args:
+            sound: The sound from the config.
+            targets: (kind, device, volume) per output. kind is "inject" to play into the apps
+                recording from a source, otherwise device is a sink.
+            overlap: Let the sound play on top of the ones already playing.
+
+        Returns:
+            Whether the sound started anywhere.
+        """
         if not overlap:
             self.stop_all()
         pb = Playback(sound["id"], sound["title"], sound.get("duration"))
@@ -149,6 +172,7 @@ class Player(QObject):
         return started
 
     def stop_all(self):
+        """Stops all sounds."""
         for pb in self.active:
             pb.kill()
         had = bool(self.active)
@@ -157,9 +181,11 @@ class Player(QObject):
             self.changed.emit()
 
     def playing_ids(self):
+        """The IDs of the sounds playing right now."""
         return {pb.sound_id for pb in self.active}
 
     def _poll(self):
+        """Removes finished playbacks and tells the UI, ten times a second."""
         for pb in [pb for pb in self.active if pb.done()]:
             self.active.remove(pb)
         self.changed.emit()
@@ -169,6 +195,11 @@ class Prober(QObject):
     probed = Signal(int, float)
 
     def run(self, items):
+        """Reads the lengths of the files in the background and reports each one found.
+
+        Args:
+            items: (sound ID, path) pairs.
+        """
         items = list(items)
         if items:
             threading.Thread(target=self._work, args=(items,), daemon=True).start()

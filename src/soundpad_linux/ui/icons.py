@@ -63,11 +63,13 @@ SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" 
 
 
 def text_color():
+    """The current text color, for icons that follow the theme."""
     app = QApplication.instance()
     return app.palette().color(QPalette.WindowText).name() if app is not None else "#ececf3"
 
 
 def pixmap(name, color=None, size=18):
+    """Renders one of the line icons in the given color and size."""
     app = QApplication.instance()
     screen = app.primaryScreen() if app is not None else None
     scale = max(2.0, screen.devicePixelRatio() if screen is not None else 1.0)
@@ -84,6 +86,7 @@ def pixmap(name, color=None, size=18):
 
 
 def icon(name, color=None, size=18):
+    """A QIcon with a normal and a muted disabled look."""
     result = QIcon()
     result.addPixmap(pixmap(name, color, size), QIcon.Normal)
     app = QApplication.instance()

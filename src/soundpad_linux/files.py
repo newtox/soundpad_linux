@@ -9,10 +9,14 @@ _UNSAFE = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 
 
 def safe_filename(name):
+    """Removes characters that aren't allowed in file names."""
     return _UNSAFE.sub("_", str(name)).strip().strip(".").strip()
 
 
 def rename_target(path, title):
+    """The new path for the file when renamed to the title, keeping its extension.
+    None if the title gives no valid name or the name doesn't change.
+    """
     path = Path(path)
     stem = safe_filename(title)
     if not stem:
@@ -29,6 +33,14 @@ def _same_file(a, b):
 
 
 def rename_file(path, title):
+    """Renames the sound file to match its title.
+
+    Returns:
+        The new path, or None if nothing was renamed.
+
+    Raises:
+        FileExistsError: If another file already has that name.
+    """
     path = Path(path)
     target = rename_target(path, title)
     if target is None or not path.is_file():
@@ -45,6 +57,7 @@ def home_trash():
 
 
 def mount_point(path):
+    """The mount point of the drive the path is on."""
     p = Path(os.path.abspath(path)).parent
     while not os.path.ismount(p) and p != p.parent:
         p = p.parent
@@ -57,6 +70,9 @@ def _make_private_dir(path):
 
 
 def _usable_shared_trash(top, uid):
+    """The user's folder in a drive's shared .Trash, if the drive has one that's set up correctly
+    (sticky, not a link). None otherwise.
+    """
     shared = top / ".Trash"
     try:
         st = os.lstat(shared)
@@ -71,6 +87,12 @@ def _usable_shared_trash(top, uid):
 
 
 def trash_dir(path):
+    """The trash folder for the file, following the freedesktop trash spec: the home trash if the file
+    is on the same drive, otherwise a trash on the file's drive.
+
+    Returns:
+        The trash folder and the drive's mount point, or None for the home trash.
+    """
     device = os.stat(path).st_dev
     home = home_trash()
     try:
@@ -85,6 +107,9 @@ def trash_dir(path):
 
 
 def move_to_trash(path, now=None):
+    """Moves the file to the trash, so it can be restored from the file manager.
+    Picks a free name if the trash already has a file with the same name. Returns the new path.
+    """
     path = Path(os.path.abspath(path))
     trash, top = trash_dir(path)
     files = _make_private_dir(trash / "files")

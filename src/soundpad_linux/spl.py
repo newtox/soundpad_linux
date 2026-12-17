@@ -13,14 +13,19 @@ ALL_CATEGORY_NAMES = {"all sounds", "alle sounds", "all", "alle"}
 
 
 def split_any_path(p):
+    """Splits a path at slashes and backslashes, so Windows paths work too."""
     return [x for x in re.split(r"[\\/]+", p) if x]
 
 
 def is_windows_path(p):
+    """Whether the path is a Windows path with a drive letter or a network path."""
     return bool(re.match(r"^[A-Za-z]:[\\/]", p)) or p.startswith("\\\\")
 
 
 def url_to_path(url):
+    """Turns a file:// URL into a path, also with a drive letter or a network host.
+    Anything else is returned as it is.
+    """
     url = url.strip()
     if url.lower().startswith("file:"):
         parsed = urlparse(url)
@@ -34,12 +39,14 @@ def url_to_path(url):
 
 
 def stem_of(p):
+    """The file name without extension, also for Windows paths."""
     if is_windows_path(p) or "\\" in p:
         return PureWindowsPath(p).stem
     return Path(p).stem
 
 
 def read_text_any(path):
+    """Reads a text file in whatever encoding Windows may have saved it in."""
     raw = Path(path).read_bytes()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16")
@@ -53,6 +60,7 @@ def read_text_any(path):
 
 
 def _sound_from_attrs(attrs, category=""):
+    """Builds a sound from the attributes of a Soundpad <Sound> element."""
     path = url_to_path(attrs.get("url") or attrs.get("path") or "")
     title = (attrs.get("title") or "").strip() or stem_of(path)
     return {
@@ -66,6 +74,9 @@ def _sound_from_attrs(attrs, category=""):
 
 
 def parse_spl(file_path):
+    """Reads the sounds from a Soundpad .spl list, with their categories.
+    Sounds can be inside a category or referenced by number from one.
+    """
     text = read_text_any(file_path)
     text = re.sub(r"^\s*<\?xml[^>]*\?>", "", text)
     try:
@@ -125,6 +136,7 @@ def parse_spl(file_path):
 
 
 def parse_spl_styles(file_path):
+    """The colors and icons of the categories in a .spl file, by category name."""
     text = re.sub(r"^\s*<\?xml[^>]*\?>", "", read_text_any(file_path))
     try:
         root = ET.fromstring(text)
@@ -140,6 +152,9 @@ def parse_spl_styles(file_path):
 
 
 def build_spl(sounds, categories=None):
+    """Writes the sounds as a Soundpad .spl list, with an "All sounds" category like Soundpad has,
+    and the other categories with their colors and icons if given.
+    """
     root = ET.Element("Soundlist")
     for s in sounds:
         attrs = {"url": s["path"], "title": s["title"]}
@@ -171,6 +186,7 @@ def write_spl(file_path, sounds, categories=None):
 
 
 def _parse_spl_regex(text):
+    """Reads the sounds from a .spl file that isn't valid XML. Categories are lost here."""
     sounds = []
     for tag in re.findall(r"<Sound\s[^>]*>", text):
         attrs = {k: html.unescape(v) for k, v in re.findall(r'(\w+)\s*=\s*"([^"]*)"', tag)}
@@ -180,6 +196,11 @@ def _parse_spl_regex(text):
 
 
 def build_file_index(folders):
+    """All audio files in the folders, by lowercase file name.
+
+    Returns:
+        A dict of file name to the full paths with that name.
+    """
     index = {}
     for folder in folders:
         for root, _dirs, files in os.walk(folder):
@@ -190,6 +211,7 @@ def build_file_index(folders):
 
 
 def _suffix_score(candidate, parts):
+    """How many path parts at the end the candidate has in common with the original path."""
     cp = [x.lower() for x in split_any_path(candidate)]
     n = 0
     while n < min(len(cp), len(parts)) and cp[-1 - n] == parts[-1 - n]:
@@ -198,6 +220,12 @@ def _suffix_score(candidate, parts):
 
 
 def resolve_missing(sounds, folders):
+    """Finds sounds whose files are missing in the folders, e.g. after importing a list from Windows.
+    If a name exists more than once, the path most similar to the original wins.
+
+    Returns:
+        How many sounds were found.
+    """
     index = build_file_index(folders)
     fixed = 0
     for s in sounds:

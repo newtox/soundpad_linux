@@ -27,10 +27,12 @@ FORMATS = {
 }
 
 def missing_tools():
+    """The programs recording needs that aren't installed."""
     return [t for t in ("parec", "ffmpeg") if not shutil.which(t)]
 
 
 def _pactl_json(*args):
+    """A pactl list as JSON, or an empty list if it fails."""
     try:
         r = subprocess.run(["pactl", "-f", "json", "list", *args], capture_output=True, text=True, timeout=5)
         data = json.loads(r.stdout or "[]")
@@ -40,6 +42,12 @@ def _pactl_json(*args):
 
 
 def parse_streams(items):
+    """Turns the playing app streams into recording sources, labeled with app and title.
+    Our own streams are left out.
+
+    Returns:
+        (source key, label) pairs. The key is stream:<index>.
+    """
     result = []
     for item in items:
         if not isinstance(item, dict) or "index" not in item:
@@ -55,6 +63,12 @@ def parse_streams(items):
 
 
 def build_sources(sinks, sources, streams):
+    """All sources that can be recorded: everything you hear, each output, each microphone
+    and each playing app.
+
+    Returns:
+        (source, label) pairs for the source list.
+    """
     own = {MIX_SINK, f"{MIX_SINK}.monitor", VIRTUAL_MIC}
     result = [(DEFAULT_MONITOR, tr("Everything I hear (default output)"))]
     result += [(f"{name}.monitor", tr("Output: {device}", device=desc)) for name, desc in sinks if name not in own]
@@ -68,6 +82,7 @@ def build_sources(sinks, sources, streams):
 
 
 def list_sources(router):
+    """The recording sources, see build_sources(). Only "everything you hear" if pactl is missing."""
     if not router.available():
         return [(DEFAULT_MONITOR, tr("Everything I hear (default output)"))]
     return build_sources(
@@ -76,6 +91,9 @@ def list_sources(router):
 
 
 def record_command(source):
+    """The parec command that records the source as raw 48 kHz stereo.
+    App streams are recorded with --monitor-stream.
+    """
     command = [
         "parec", "--raw", "--format=s16le", f"--rate={RATE}", f"--channels={CHANNELS}",
         f"--client-name={APP_NAME}", f"--stream-name={tr('Recording')}", "--latency-msec=50",
@@ -88,11 +106,13 @@ def record_command(source):
 
 
 def trim_filter(threshold=TRIM_THRESHOLD):
+    """An ffmpeg filter that cuts the silence at the start and, by reversing twice, at the end."""
     remove = f"silenceremove=start_periods=1:start_threshold={threshold}:start_silence=0.05"
     return f"{remove},areverse,{remove},areverse"
 
 
 def encode_command(raw, target, fmt, trim):
+    """The ffmpeg command that turns the raw recording into the format, optionally trimmed."""
     command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
         "-f", "s16le", "-ar", str(RATE), "-ac", str(CHANNELS), "-i", str(raw),
@@ -103,6 +123,9 @@ def encode_command(raw, target, fmt, trim):
 
 
 def category_folder(sounds, category):
+    """The folder most of the category's sounds are in, to save a new recording next to them.
+    None if the category has no sounds in an existing folder.
+    """
     if not category:
         return None
     folders = Counter(Path(s["path"]).parent for s in sounds if s.get("category") == category and s.get("path"))
@@ -113,10 +136,12 @@ def category_folder(sounds, category):
 
 
 def safe_name(name):
+    """A file name from the title, "Recording" if nothing usable is left."""
     return safe_filename(name) or tr("Recording")
 
 
 def unique_path(folder, stem, ext):
+    """A path in the folder that doesn't exist yet, adding (2), (3) and so on to the name."""
     folder = Path(folder)
     candidate = folder / f"{stem}.{ext}"
     n = 2
@@ -127,6 +152,7 @@ def unique_path(folder, stem, ext):
 
 
 def peak(data):
+    """The peak level of raw 16-bit samples, from 0 to 1."""
     usable = len(data) - len(data) % 2
     if usable <= 0:
         return 0.0
@@ -138,6 +164,7 @@ def peak(data):
 
 
 def level_percent(value, floor_db=-60.0):
+    """Turns a level from 0 to 1 into percent for the meter, on a dB scale from floor_db to 0."""
     if value <= 0:
         return 0
     db = 20 * math.log10(value)
@@ -166,6 +193,7 @@ class Recording:
             raise RecordError(str(e)) from e
 
     def running(self):
+        """Whether parec is still recording."""
         return self.proc.poll() is None
 
     def size(self):
@@ -175,9 +203,11 @@ class Recording:
             return 0
 
     def seconds(self):
+        """How long the recording is so far, from the size of the raw file."""
         return self.size() / (RATE * FRAME_BYTES)
 
     def level(self, window=0.05):
+        """The current level, from the last few milliseconds of the raw file."""
         size = self.size()
         length = int(RATE * window) * FRAME_BYTES
         try:
@@ -188,6 +218,7 @@ class Recording:
             return 0.0
 
     def error_text(self):
+        """What parec wrote to stderr, for the error message."""
         try:
             self._err.seek(0)
             return self._err.read().decode("utf-8", "replace").strip()
@@ -202,6 +233,11 @@ class Recording:
                 pass
 
     def stop(self):
+        """Stops recording.
+
+        Raises:
+            RecordError: If nothing was recorded. The raw file is deleted then.
+        """
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -216,6 +252,7 @@ class Recording:
             raise RecordError(error or tr("Nothing was recorded."))
 
     def discard(self):
+        """Deletes the raw recording."""
         try:
             self.raw.unlink()
         except OSError:
@@ -223,12 +260,22 @@ class Recording:
 
 
 def _duration(path):
+    """The length of an audio file in seconds, 0 if it can't be read."""
     from .player import probe_duration
 
     return probe_duration(str(path)) or 0.0
 
 
 def encode(raw, target, fmt, trim):
+    """Saves the raw recording in the format. If trimming leaves nothing, e.g. because the recording
+    is all quiet, it's saved again without trimming.
+
+    Returns:
+        The target path.
+
+    Raises:
+        RecordError: If ffmpeg fails.
+    """
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     attempts = [True, False] if trim else [False]

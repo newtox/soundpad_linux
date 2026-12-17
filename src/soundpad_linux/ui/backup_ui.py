@@ -11,6 +11,7 @@ from ..i18n import tr
 
 
 def default_folder():
+    """The suggested folder for restored sound files: a folder in the music folder."""
     music = QStandardPaths.writableLocation(QStandardPaths.MusicLocation) or str(Path.home())
     return str(Path(music) / APP_NAME)
 
@@ -34,6 +35,14 @@ class BackupActions(QObject):
         self.bridge.failed.connect(self._on_failed)
 
     def _run(self, label, work, on_done):
+        """Runs the work in a background thread with a progress dialog that can cancel it.
+        on_done gets the result in the UI thread.
+
+        Args:
+            label: The text of the progress dialog.
+            work: Called with a progress callback and a cancelled check. Its result goes to on_done.
+            on_done: Called with the result when the work has finished.
+        """
         self.stop.clear()
         self.on_done = on_done
         self.dialog = QProgressDialog(label, tr("Cancel"), 0, 100, self.win)
@@ -70,11 +79,13 @@ class BackupActions(QObject):
         self.on_done(result)
 
     def _on_failed(self, error):
+        """Closes the progress dialog and shows the error. A cancelled job fails silently."""
         self._close()
         if error:
             QMessageBox.critical(self.win, APP_NAME, error)
 
     def create(self):
+        """Asks where to save and creates a backup of all sounds, see backup.create_backup()."""
         win = self.win
         if not win.sounds:
             QMessageBox.information(win, APP_NAME, tr("There are no sounds to export."))
@@ -103,6 +114,9 @@ class BackupActions(QObject):
         self._run(tr("Creating backup …"), work, done)
 
     def restore(self):
+        """Restores a backup: asks for the folder for the sound files and whether to replace or add,
+        then extracts the files and adds the sounds.
+        """
         win = self.win
         path, _ = QFileDialog.getOpenFileName(win, tr("Restore backup"), win.settings["last_dir"],
                                               f"{tr('Backup')} (*.zip);;{tr('All files')} (*)")
