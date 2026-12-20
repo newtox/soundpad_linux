@@ -48,7 +48,7 @@ from ..constants import (
     ROUTING_VIRTUAL,
     VIRTUAL_MIC_LABEL,
 )
-from ..files import move_to_trash, rename_file
+from ..files import move_to_category, move_to_trash, remove_empty_dir, rename_file
 from ..i18n import available_languages, tr
 from ..ipc import CommandServer
 from ..models import CATEGORY_COLUMN, FilterProxy, SoundModel
@@ -240,6 +240,11 @@ class MainWindow(QMainWindow):
         self.tray_action = self._action(tr("Minimize to tray on close"), lambda v: self._set("tray", v), None, m)
         self.tray_action.setCheckable(True)
         self.tray_action.setChecked(bool(self.settings["tray"]))
+        move_files = self._action(
+            tr("Move files when changing category"), lambda v: self._set("move_files_with_category", v), None, m
+        )
+        move_files.setCheckable(True)
+        move_files.setChecked(bool(self.settings["move_files_with_category"]))
 
         m = bar.addMenu(tr("&Help"))
         self._action(tr("Project on GitHub"), lambda: QDesktopServices.openUrl(QUrl(REPO_URL)), None, m, "github")
@@ -902,19 +907,55 @@ class MainWindow(QMainWindow):
             if self.record_dialog is not None:
                 self.record_dialog.follow_category(self.proxy.category)
 
+    def _move_files(self, sounds, old_category, new_category):
+        """Moves the sound files into the folder of the new category if the setting is on.
+
+        Returns:
+            The sounds whose file could not be moved.
+        """
+        if not self.settings["move_files_with_category"]:
+            return []
+        failed = []
+        for s in sounds:
+            old = s["category"] if old_category is None else old_category
+            if old == new_category:
+                continue
+            try:
+                target = move_to_category(s["path"], old, new_category)
+            except OSError:
+                failed.append(s)
+                continue
+            if target is not None:
+                s["path"] = str(target)
+        self.model.refresh_missing()
+        return failed
+
+    def _warn_unmoved(self, failed):
+        if failed:
+            text = tr("{n} file(s) could not be moved (name already taken or folder not writable).", n=len(failed))
+            self.statusBar().showMessage("⚠  " + text, 8000)
+
     def _assign_category(self, sounds, category):
-        """Moves the sounds to the category, "" for none."""
+        """Moves the sounds to the category, "" for none. Their files follow if the setting is on.
+
+        Returns:
+            The sounds whose file could not be moved.
+        """
+        failed = self._move_files(sounds, None, category)
         for s in sounds:
             s["category"] = category
             self.model.update_row(self.model.row_of(s["id"]))
         self._refresh_categories()
         self._schedule_save()
+        self._warn_unmoved(failed)
+        return failed
 
     def _on_sounds_dropped(self, ids, category):
         """Moves the sounds dropped on a category there."""
         id_set = set(ids)
         moved = [s for s in self.sounds if s["id"] in id_set]
-        self._assign_category(moved, category)
+        if self._assign_category(moved, category):
+            return
         label = category or tr("Uncategorized")
         self.statusBar().showMessage(tr("{n} sound(s) moved to »{category}«.", n=len(moved), category=label), 4000)
 
@@ -946,6 +987,13 @@ class MainWindow(QMainWindow):
         new_name = dlg.name()
         if self.proxy.category == name:
             self.proxy.category = new_name
+        members = [s for s in self.sounds if s["category"] == name]
+        old_dirs = {Path(s["path"]).parent for s in members}
+        failed = self._move_files(members, name, new_name) if new_name != name else []
+        if self.settings["move_files_with_category"]:
+            for d in old_dirs:
+                remove_empty_dir(d)
+        self._warn_unmoved(failed)
         self.categories.rename(name, new_name, self.sounds)
         self.categories.set(new_name, dlg.color, dlg.icon)
         self.model.reset()

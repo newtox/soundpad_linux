@@ -176,6 +176,7 @@ Renaming a sound (F2 or right-click → *Rename*) also renames its file, e.g. `R
 - *Random* next to the colors or the icons picks a random color or icon
 - *Own image …* in the category editor uses any picture as the icon. It is copied to `~/.config/soundpad_linux/icons/`, so the original file can be moved or deleted. Backups include these images
 - Drag sounds from the list onto a category to move them, or right-click → *Move to category*
+- If your sounds are sorted into folders named like their categories (e.g. `Sounds/Memes`), the file moves along: a sound moved from *Memes* to *Monte* ends up in `Sounds/Monte`, which is created if needed. Renaming a category moves its files into a folder with the new name. Files in folders with other names stay where they are. Turn this off under *View → Move files when changing category*
 - New sounds are added to the currently selected category
 
 ## Hotkeys

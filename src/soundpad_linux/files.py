@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import stat
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,77 @@ def rename_file(path, title):
         raise FileExistsError(str(target))
     path.rename(target)
     return target
+
+
+def _find_dir(base, name):
+    """The folder in base with this name, ignoring case. None if there is none."""
+    exact = base / name
+    if exact.is_dir():
+        return exact
+    try:
+        return next((d for d in base.iterdir() if d.is_dir() and d.name.casefold() == name.casefold()), None)
+    except OSError:
+        return None
+
+
+def category_target(path, old_category, new_category):
+    """The path the file gets when its sound moves to another category.
+
+    A file in a folder named like the old category moves to a sibling folder
+    named like the new one, which is created if needed. An uncategorized file
+    only moves if a folder named like the new category already exists next to it.
+    None if the file stays where it is.
+    """
+    path = Path(path)
+    new_name = safe_filename(new_category)
+    old_name = safe_filename(old_category)
+    if not new_name:
+        return None
+    folder = path.parent
+    if old_name and folder.name.casefold() == old_name.casefold():
+        base = folder.parent
+    elif not old_name:
+        base = folder
+    else:
+        return None
+    target_dir = _find_dir(base, new_name)
+    if target_dir is None:
+        # Never create folders inside an unsorted folder, only next to a category folder.
+        if not old_name:
+            return None
+        target_dir = base / new_name
+    if target_dir.parent == folder.parent and target_dir.name.casefold() == folder.name.casefold():
+        return None
+    return target_dir / path.name
+
+
+def move_to_category(path, old_category, new_category):
+    """Moves the sound file into the folder of its new category, see category_target().
+
+    Returns:
+        The new path, or None if the file stays where it is.
+
+    Raises:
+        FileExistsError: If the target folder already has a file with that name.
+    """
+    path = Path(path)
+    target = category_target(path, old_category, new_category)
+    if target is None or not path.is_file():
+        return None
+    if target.exists():
+        raise FileExistsError(str(target))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(path, target)
+    return target
+
+
+def remove_empty_dir(path):
+    """Deletes the folder if it is empty. Returns whether it was deleted."""
+    try:
+        Path(path).rmdir()
+        return True
+    except OSError:
+        return False
 
 
 def home_trash():

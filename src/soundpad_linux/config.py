@@ -20,6 +20,7 @@ DEFAULT_SETTINGS = {
     "vol_self": 60,
     "overlap": False,
     "tray": False,
+    "move_files_with_category": True,
     "language": "en",
     "theme": "dark",
     "routing": "virtual",

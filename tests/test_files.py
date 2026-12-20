@@ -1,6 +1,13 @@
 import pytest
 
-from soundpad_linux.files import rename_file, rename_target, safe_filename
+from soundpad_linux.files import (
+    category_target,
+    move_to_category,
+    remove_empty_dir,
+    rename_file,
+    rename_target,
+    safe_filename,
+)
 
 
 @pytest.mark.parametrize(
@@ -105,3 +112,58 @@ def test_move_to_trash_other_device_uses_topdir(tmp_path, monkeypatch):
     trash = top / f".Trash-{files.os.getuid()}"
     assert trashed == trash / "files" / "a.mp3"
     assert (trash / "info" / "a.mp3.trashinfo").read_text().splitlines()[1] == "Path=Sounds/a.mp3"
+
+
+def _sound(base, folder, name="bruh.mp3"):
+    path = base / folder / name if folder else base / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x")
+    return path
+
+
+def test_category_target(tmp_path):
+    path = tmp_path / "Memes" / "bruh.mp3"
+    assert category_target(path, "Memes", "Monte") == tmp_path / "Monte" / "bruh.mp3"
+    assert category_target(path, "memes", "AC/DC") == tmp_path / "AC_DC" / "bruh.mp3"
+    assert category_target(path, "Memes", "") is None
+    assert category_target(path, "Reaktionen", "Monte") is None
+    assert category_target(path, "Memes", "memes") is None
+
+
+def test_category_target_uses_existing_folder_ignoring_case(tmp_path):
+    (tmp_path / "monte").mkdir()
+    path = tmp_path / "Memes" / "bruh.mp3"
+    assert category_target(path, "Memes", "Monte") == tmp_path / "monte" / "bruh.mp3"
+
+
+def test_category_target_uncategorized(tmp_path):
+    path = tmp_path / "bruh.mp3"
+    assert category_target(path, "", "Monte") is None
+    (tmp_path / "Monte").mkdir()
+    assert category_target(path, "", "Monte") == tmp_path / "Monte" / "bruh.mp3"
+
+
+def test_move_to_category(tmp_path):
+    path = _sound(tmp_path, "Memes")
+    target = move_to_category(path, "Memes", "Monte")
+    assert target == tmp_path / "Monte" / "bruh.mp3"
+    assert target.read_bytes() == b"x"
+    assert not path.exists()
+    assert remove_empty_dir(tmp_path / "Memes")
+    assert not remove_empty_dir(tmp_path / "Monte")
+
+
+def test_move_to_category_keeps_existing_file(tmp_path):
+    path = _sound(tmp_path, "Memes")
+    (tmp_path / "Monte").mkdir()
+    (tmp_path / "Monte" / "bruh.mp3").write_bytes(b"y")
+    with pytest.raises(FileExistsError):
+        move_to_category(path, "Memes", "Monte")
+    assert path.read_bytes() == b"x"
+    assert (tmp_path / "Monte" / "bruh.mp3").read_bytes() == b"y"
+
+
+def test_move_to_category_leaves_other_folders(tmp_path):
+    path = _sound(tmp_path, "Downloads")
+    assert move_to_category(path, "Memes", "Monte") is None
+    assert path.exists()
