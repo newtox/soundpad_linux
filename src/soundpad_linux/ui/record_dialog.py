@@ -39,6 +39,7 @@ class RecordDialog(QDialog):
         self.recording = None
         self.busy = False
         self.last_saved = None
+        self.saving_name = None
         self.bridge = Bridge(self)
         self.bridge.saved.connect(self._on_saved)
         self.bridge.failed.connect(self._on_failed)
@@ -268,6 +269,7 @@ class RecordDialog(QDialog):
         folder, fmt, target, category, trim = self._job()
         if recorder.category_folder(self.win.sounds, category) != folder:
             self.win._set("record_dir", str(folder))
+        self.saving_name = self.name_edit.text()
         self.busy = True
         self._update_controls()
         self._show_status(tr("Saving …"))
@@ -276,7 +278,7 @@ class RecordDialog(QDialog):
             try:
                 saved = recorder.encode(rec.raw, target, fmt, trim)
                 self.bridge.saved.emit(str(saved), "\x00" if category is None else category)
-            except recorder.RecordError as e:
+            except (recorder.RecordError, OSError) as e:
                 self.bridge.failed.emit(str(e))
             finally:
                 rec.discard()
@@ -293,7 +295,9 @@ class RecordDialog(QDialog):
         if category != "\x00":
             self.win.add_recording(path, Path(path).stem, category)
         self._show_status(tr("Saved: {path}", path=path))
-        self.new_name()
+        # Keeps a name that was already typed for the next recording.
+        if self.name_edit.text() == self.saving_name:
+            self.new_name()
         self._update_controls()
 
     def _on_failed(self, error):
@@ -343,11 +347,11 @@ class RecordDialog(QDialog):
         if self.recording is None and not self.busy:
             self.refresh_categories(self.win.proxy.category or "")
 
-    def closeEvent(self, event):
-        """Closing the dialog stops and saves a running recording."""
+    def reject(self):
+        """Closing the dialog, also with Esc, stops and saves a running recording."""
         if self.recording is not None:
             self.stop()
-        super().closeEvent(event)
+        super().reject()
 
     def shutdown(self):
         """Stops and saves a running recording before the app quits."""

@@ -1072,11 +1072,18 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("{n} sound(s) added.", n=len(new)), 4000)
 
     def add_recording(self, path, title, category):
-        """Adds a saved recording to the list, in the given category."""
-        new = self._make_sounds([{"title": title, "path": str(Path(path).resolve()), "category": category}])
-        if not new:
-            return
-        self.model.append(new)
+        """Adds a saved recording to the list, in the given category. If the list still has an entry
+        for a deleted file with the same path, that entry is used for the recording.
+        """
+        path = str(Path(path).resolve())
+        new = [s for s in self.sounds if s["path"] == path]
+        if new:
+            for s in new:
+                s.update(title=title, category=category, duration=None)
+            self.model.reset()
+        else:
+            new = self._make_sounds([{"title": title, "path": path, "category": category}])
+            self.model.append(new)
         self._refresh_categories()
         self._schedule_save()
         self._probe_unknown(new)
