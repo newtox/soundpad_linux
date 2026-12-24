@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QSystemTrayIcon,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -120,7 +121,6 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
-        self.resize(1060, 720)
         self.setAcceptDrops(True)
 
         self.model = SoundModel(self.sounds)
@@ -142,6 +142,7 @@ class MainWindow(QMainWindow):
         self.prober.probed.connect(self._on_probed)
 
         self.apply_icons()
+        self._set_start_size()
         self._init_audio()
         self._refresh_categories()
         self._probe_unknown()
@@ -258,7 +259,7 @@ class MainWindow(QMainWindow):
         self._action(tr("About {app}", app=APP_NAME), self.show_about, None, m, "info")
 
     def _build_toolbar(self):
-        tb = QToolBar(tr("Toolbar"))
+        tb = self.toolbar = QToolBar(tr("Toolbar"))
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         tb.toggleViewAction().setVisible(False)
@@ -274,6 +275,15 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
         tb.addAction(self._action(tr("Random"), self.play_random, icon_name="random"))
         tb.addAction(self._action(tr("Record"), self.show_recorder, icon_name="record"))
+
+    def _set_start_size(self):
+        """Makes the window wide enough for the whole toolbar, but not larger than the screen."""
+        # Without polishing, the size hint doesn't include the stylesheet's font and padding yet.
+        self.toolbar.ensurePolished()
+        for button in self.toolbar.findChildren(QToolButton):
+            button.ensurePolished()
+        size = QSize(max(1060, self.toolbar.sizeHint().width()), 720)
+        self.resize(size.boundedTo(self.screen().availableSize()))
 
     def _build_ui(self):
         central = QWidget()
